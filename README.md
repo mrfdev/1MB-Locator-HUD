@@ -9,9 +9,10 @@ The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Jav
 ## Release status
 
 - **Current release:** [1MB Locator HUD 1.47.0 — Snapshot Public Beta 4](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.47.0), published as a prerelease that **requires testing**.
+- **In development:** 1.54.0, adding visible persistence recovery, an attested tag-bound release pipeline, opt-in diagnostics, renderer hot-path cleanup, tick-owned HUD sampling, a smaller read-only settings/UI boundary, and unattended retention/stress checks.
 - **Previous beta:** [1MB Locator HUD 1.40.0 — Snapshot Public Beta 3](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.40.0).
 
-The feature, configuration, installation, and build references below describe 1.47.0 Snapshot Public Beta 4. This build requires broader player testing before it should be treated as stable. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
+The feature, configuration, and build references below track the unreleased 1.54.0 development source. Installation and download links continue to point to the tested 1.47.0 Snapshot Public Beta 4, which still requires broader player testing before it should be treated as stable. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
 
 ## Features
 
@@ -32,7 +33,7 @@ The feature, configuration, installation, and build references below describe 1.
 - Four built-in, fully editable Minimal, Explorer, Builder, and Privacy presets, plus exactly one separate local Saved setup slot for preserving a preferred configuration.
 - Remappable global visibility (`F7` by default), coordinate-copy (`F8` by default), and configuration-screen (unbound by default) key mappings, plus optional Mod Menu integration with responsive scrolling, wide two-column and narrow single-column layouts, near-white setting names, color-coded state labels, and one-second hover tooltips. Accessibility mode adds expanded keyboard/narrator guidance and explains why dependent controls are unavailable.
 - Translation-backed configuration labels, option values, tooltips, confirmations, and key-binding text, with a complete English fallback and support for community locale files.
-- Automatically saved, backward-compatible client configuration in `config/locator-hud.json`, with brief client-thread debouncing to avoid redundant disk writes during rapid changes.
+- Automatically saved, backward-compatible client configuration in `config/locator-hud.json`, with brief client-thread debouncing, visible failure/recovery notices, and bounded automatic retries that retain unsaved values in memory.
 
 ## Requirements
 
@@ -50,6 +51,32 @@ The feature, configuration, installation, and build references below describe 1.
 4. Optionally add [Mod Menu](https://modrinth.com/mod/modmenu) for the in-game configuration screen.
 5. Launch Minecraft with the Fabric profile.
 
+## Verifying release downloads
+
+Snapshot Public Beta 4 predates the attested release workflow. Starting with the next public release produced from version 1.49.0 or later, GitHub will publish the runtime JAR together with its `.sha256` file and Sigstore build provenance. The release notes will contain commands specialized for that version.
+
+The checksum detects any byte change relative to the published digest:
+
+```sh
+# Linux
+sha256sum --check 1MB-Locator-HUD-<version>.jar.sha256
+
+# macOS
+shasum -a 256 --check 1MB-Locator-HUD-<version>.jar.sha256
+```
+
+GitHub CLI can additionally verify that the exact JAR was attested by this repository's release workflow, from the expected release tag, on a GitHub-hosted runner:
+
+```sh
+gh attestation verify 1MB-Locator-HUD-<version>.jar \
+  --repo mrfdev/1MB-Locator-HUD \
+  --signer-workflow mrfdev/1MB-Locator-HUD/.github/workflows/release.yml \
+  --source-ref refs/tags/v<version> \
+  --deny-self-hosted-runners
+```
+
+Each release's specialized command also pins the source commit recorded by the attestation. An attestation proves artifact integrity and build provenance; it does not claim that the code is bug-free or replace source review and testing. See [RELEASING.md](RELEASING.md) for the guarded publishing process.
+
 ## Usage
 
 Press `F7` in game to show or hide the entire HUD. Minecraft displays a short enabled/disabled confirmation, and the binding can be changed in the Controls screen under **Locator HUD**.
@@ -58,7 +85,9 @@ Press `F8` to copy your current coordinates using the configured **Copy format**
 
 To configure the mod without Mod Menu, assign **Open Locator HUD settings** in Minecraft's Controls screen under **Locator HUD**. It intentionally defaults to unbound to avoid conflicting with existing controls. The assigned key opens the same complete configuration screen from gameplay or another screen.
 
-With Mod Menu installed, open **Mods**, select **1MB Locator HUD**, and use its configuration button. Changes preview immediately and save automatically after a brief pause; slider and panel drags save their final value on release, and **Done** flushes anything pending before returning to the previous screen. The **Setup** section can apply one of four built-in presets, save and restore exactly one preferred setup, or open **Place panels**. In that explicit editor, drag either outlined panel near a corner; hidden and empty panels receive labeled fallback handles. **Reset positions** restores only the default panel corners and offsets. The normal gameplay HUD never captures clicks. **Reset** requires confirmation before restoring all factory defaults and never deletes the separate Saved setup.
+With Mod Menu installed, open **Mods**, select **1MB Locator HUD**, and use its configuration button. Changes preview immediately and save automatically after a brief pause; slider and panel drags save their final value on release, and **Done** flushes pending main-setting changes before returning to the previous screen. The **Setup** section can apply one of four built-in presets, save and restore exactly one preferred setup, or open **Place panels**. In that explicit editor, drag either outlined panel near a corner; hidden and empty panels receive labeled fallback handles. **Reset positions** restores only the default panel corners and offsets. The normal gameplay HUD never captures clicks. **Reset** requires confirmation before restoring all factory defaults and never deletes the separate Saved setup.
+
+If either configuration file cannot be written, Minecraft shows a local toast instead of leaving the problem only in the log. Live HUD changes remain active, and the mod retries the newest main settings every five seconds until they are stored. A failed **Save current setup** keeps and retries the exact snapshot requested at that moment on its own five-second schedule, even if live settings are edited or flushed afterward. Recovery is reported once. Files protected because they use a newer schema or could not be backed up are never retried or overwritten automatically; the unavailable Saved setup action explains that the file must be handled outside Minecraft before restarting.
 
 The top-level **Accessibility** switch defaults to `OFF`. Turning it on exposes 110%, 125%, and 150% panel sizes, adds fuller keyboard/narrator usage guidance, and gives explicit reasons when a dependent setting is unavailable. It does not force a color palette or background. Turning it off returns any panel above 100% to Normal (100%); sizes from 60% through 100% are preserved.
 
@@ -89,7 +118,7 @@ Existing unversioned and schema-1 configurations are migrated automatically to s
 | Global | Panel shadow | `ON` | Shared by both panels and available when at least one enabled panel uses a non-`OFF` background. |
 | Global | Copy format | Plain | Plain produces `X … Y … Z … / World`; Vanilla TP produces `/minecraft:teleport @s …`; CMI `tppos` produces `/cmi tppos -p:<playername> … <world>`. All use Decimal precision. The command formats are copied templates only and require the relevant server command and permission. |
 | Setup | Built-in preset | Minimal selected, not applied | Minimal, Explorer, Builder, or Privacy. Applying changes existing content, visibility, sizes, and backgrounds while retaining the manual Colors choice, biome-aware color override, panel positions and width limits, shadows, and Copy format. Every resulting setting remains editable. Privacy hides exact location rows in this HUD only; it does not mask F3 or other mods. |
-| Setup | Saved setup | Empty until saved | **Save current setup** writes one separate local slot. Replacing it and restoring it require confirmation; restore replaces all current settings. |
+| Setup | Saved setup | Empty until saved | **Save current setup** writes one separate local slot. Replacing it and restoring it require confirmation; restore replaces all current settings. A transient failure retains and retries the exact requested snapshot and reports both failure and recovery in game. |
 | Setup | Place panels | Default corners, zero offsets | Opens an explicit live editor for dragging the main and details panels. The nearest corner is selected automatically, offsets snap within 6 GUI pixels and are limited to ±64, and **Reset positions** changes only placement. Normal gameplay remains non-interactive. |
 | Setup | Reset | — | Requires confirmation before restoring factory defaults. It does not modify the Saved setup slot. |
 | Main | Show main panel | `ON` | Independently shows or hides the main panel. |
@@ -152,9 +181,9 @@ On Windows, use `gradlew.bat clean build` instead.
 The verified runtime JAR, source JAR, and runtime checksum are written to:
 
 ```text
-build/libs/1MB-Locator-HUD-1.47.0.jar
-build/libs/1MB-Locator-HUD-1.47.0-sources.jar
-build/libs/1MB-Locator-HUD-1.47.0.jar.sha256
+build/libs/1MB-Locator-HUD-1.54.0.jar
+build/libs/1MB-Locator-HUD-1.54.0-sources.jar
+build/libs/1MB-Locator-HUD-1.54.0.jar.sha256
 ```
 
 The clean build runs the unit-test suite, treats Java source warnings as errors, rejects accidental server APIs, networking, telemetry, custom command registration, and location logging, and verifies the runtime JAR's client-only metadata, dependency floors, icon, and translations. The Gradle distribution and resolved build dependencies are checksum-verified.
@@ -172,18 +201,36 @@ Two separate production-client smoke tests launch the built mod with Fabric API,
 ./gradlew runClientSmokeWithModMenu
 ```
 
-The GitHub Actions workflow runs the strict clean build and both production-client variants on Java 25. Workflow actions are pinned to immutable commits, and successful CI builds retain the verified JARs and checksum as temporary workflow artifacts.
+Performance and retention diagnostics are opt-in and are not part of the normal build or CI gates. To launch the production client without Mod Menu under a bounded Java 25 Flight Recorder profile, run:
+
+```sh
+./gradlew runClientProfile
+```
+
+Exercise the HUD in a representative world, including the desired worst-case settings, and close Minecraft normally to finish `build/profiles/locatorhud-client.jfr`. Shutdown can take a little longer because the diagnostic records paths from suspected retained objects to their garbage-collection roots. The task prints hot methods, sampled allocation sites, and memory-leak candidates when the client exits. Those candidates are useful for comparing repeated runs, but they are not proof of a leak by themselves.
+
+For a repeatable configuration-screen stress run, use:
+
+```sh
+./gradlew runClientUiSoak
+./gradlew runClientUiSoak -Plocatorhud.uiSoakIterations=1000
+```
+
+The first command performs 250 cycles by default; explicit values from 1 through 10,000 are accepted. Each cycle rebuilds accessibility-dependent controls, applies a rotating preset, opens and closes panel placement, closes the settings screen, and flushes persistence. Every closed settings and placement screen is tracked through a weak reference, and the task fails if any remain reachable after bounded full-GC attempts. The client runs under a 512 MiB heap ceiling; an out-of-memory failure exits immediately and writes `build/profiles/locatorhud-ui-soak-oom.hprof` for diagnosis. Its bounded JFR recording is written to `build/profiles/locatorhud-ui-soak.jfr`, and hot-method, allocation, and statistical retention views are printed on exit.
+
+The regular GitHub Actions workflow runs the strict clean build and both production-client variants on Java 25. A separate release-only workflow must run from an existing version tag on `main`; it repeats those gates, revalidates the remote tag, verifies and attests the exact runtime JAR through GitHub and Sigstore, uploads the JAR plus checksum to a draft release, byte-compares both draft assets, and only then publishes that verified draft. Every third-party action is pinned to an immutable commit, audited local actions are confined to `.github/actions`, and the clean build rejects mutable or dynamic action references.
 
 ## Project structure
 
-- `src/main/java`: environment-neutral formatting, layout, option models, panel-content plans, width and drag-placement policies, reduced-debug disclosure policy, immutable HUD snapshots, sampling schedules, settings validation, configuration storage, and save-debounce policy.
-- `src/client/java`: Fabric client initialization, centralized key mappings and explicit user actions, HUD sampling and rendering, latest panel-bound tracking, crosshair targeting, the client configuration facade, and configuration/placement UI.
+- `src/main/java`: environment-neutral formatting, layout, option models, panel-content plans, width and drag-placement policies, reduced-debug disclosure policy, immutable HUD snapshots, sampling schedules, validated settings with a read-only runtime view, configuration storage, and save debounce/retry policy.
+- `src/client/java`: Fabric client initialization, centralized key mappings and explicit user actions, tick-owned HUD sampling with read-only render snapshots, rendering, latest panel-bound tracking, crosshair targeting, the persistence-aware configuration mutation facade, and focused configuration/placement UI builders.
 - `src/main/resources`: Fabric metadata and the mod icon.
 - `src/client/resources`: client translations.
-- `src/test/java`: unit tests for formatting, display modes, exhaustive row-plan matrices, geometry and drag-placement boundaries, responsive screen policy, visibility rules, sampling cadence, theme classification and blending, presets and Saved setup, discrete slider behavior, save debouncing, configuration migration, and recovery.
+- `src/test/java`: unit tests for formatting, display modes, exhaustive row-plan matrices, geometry and drag-placement boundaries, responsive screen policy, visibility rules, sampling cadence, theme classification and blending, presets and Saved setup, discrete slider behavior, save debounce/retry transitions, configuration migration and recovery, plus deterministic long-run state churn.
 - `src/test/resources`: versioned legacy-configuration fixtures used by migration tests.
-- `src/gametest`: an isolated Fabric client-test mod used only for production startup and focused configuration-screen smoke tests; it is not packaged in the release JAR.
+- `src/gametest`: an isolated Fabric client-test mod used for production startup, focused configuration-screen smoke tests, and the opt-in UI soak; it is not packaged in the release JAR.
 - `.github/workflows/ci.yml`: the pinned Java 25 build, policy, packaging, checksum, and production-client checks.
+- `.github/workflows/release.yml`: the tag-bound build, smoke-test, GitHub/Sigstore attestation, and guarded GitHub release publisher.
 
 ## Project links
 
@@ -193,6 +240,7 @@ The GitHub Actions workflow runs the strict clean build and both production-clie
 - [Changelog](CHANGELOG.md)
 - [Roadmap](ROADMAP.md)
 - [Migration record](MIGRATION.md)
+- [Release procedure](RELEASING.md)
 
 ## License
 

@@ -1,6 +1,7 @@
 package dev.mrfdev.locatorhud;
 
 import dev.mrfdev.locatorhud.config.LocatorHudConfig;
+import dev.mrfdev.locatorhud.config.LocatorHudSettingsView;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -21,16 +22,18 @@ public final class LocatorHudClient implements ClientModInitializer {
         instance = this;
         this.config = LocatorHudConfig.load();
         this.panelPlacements = new HudPanelPlacements();
-        ClientHudSampler sampler = new ClientHudSampler(this.config);
+        LocatorHudSettingsView settings = this.config.settingsView();
+        ClientHudSampler sampler = new ClientHudSampler(settings);
         LocatorHudRenderer renderer = new LocatorHudRenderer(
-            this.config,
+            settings,
             sampler,
             this.panelPlacements
         );
         LocatorHudKeyMappings keyMappings = LocatorHudKeyMappings.register();
+        ConfigPersistenceNotifier persistenceNotifier = new ConfigPersistenceNotifier();
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> sampler.reset());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> sampler.reset());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> this.config.flushPendingSave());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> this.config.flushPendingSaves());
 
         HudElementRegistry.attachElementBefore(
             VanillaHudElements.CHAT,
@@ -42,6 +45,7 @@ public final class LocatorHudClient implements ClientModInitializer {
             keyMappings.handle(client, this.config);
             sampler.tick(client);
             this.config.tickPersistence();
+            persistenceNotifier.tick(client, this.config);
         });
     }
 

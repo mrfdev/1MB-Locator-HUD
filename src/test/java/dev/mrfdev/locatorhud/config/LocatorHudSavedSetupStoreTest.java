@@ -31,6 +31,7 @@ final class LocatorHudSavedSetupStoreTest {
         assertSame(LocatorHudConfigStore.LoadStatus.MISSING, result.status());
         assertTrue(result.settings().isEmpty());
         assertFalse(result.requiresWriteBack());
+        assertFalse(result.blocksPersistence());
     }
 
     @Test
@@ -85,6 +86,7 @@ final class LocatorHudSavedSetupStoreTest {
         assertNotNull(result.backupPath());
         assertTrue(Files.isRegularFile(result.backupPath()));
         assertFalse(Files.exists(path));
+        assertFalse(result.blocksPersistence());
     }
 
     @Test
@@ -101,6 +103,39 @@ final class LocatorHudSavedSetupStoreTest {
         LocatorHudSettings loaded = store.load().settings().orElseThrow();
         assertSame(CoordinateDisplayMode.HIDDEN, loaded.coordinateDisplay());
         assertEquals(1, countSavedSetupFiles());
+    }
+
+    @Test
+    void aRetryCanKeepTheExplicitSnapshotSeparateFromLaterLiveEdits() throws IOException {
+        Path parentFile = this.temporaryDirectory.resolve("temporarily-blocked");
+        Files.writeString(parentFile, "occupied", StandardCharsets.UTF_8);
+        LocatorHudSavedSetupStore store = new LocatorHudSavedSetupStore(
+            parentFile.resolve("locator-hud-saved-setup.json")
+        );
+        LocatorHudSettings liveSettings = LocatorHudSettings.defaults();
+        liveSettings.setCoordinateDisplay(CoordinateDisplayMode.BOTH);
+        LocatorHudSettings requestedSnapshot = liveSettings.copy();
+        ConfigSaveCoordinator coordinator = new ConfigSaveCoordinator(1, 2);
+
+        LocatorHudConfigStore.SaveResult failed = store.save(requestedSnapshot);
+        assertSame(
+            ConfigSaveCoordinator.Event.FAILED,
+            coordinator.record(failed).orElseThrow()
+        );
+        liveSettings.setCoordinateDisplay(CoordinateDisplayMode.HIDDEN);
+        assertFalse(coordinator.tick());
+        assertTrue(coordinator.tick());
+
+        Files.delete(parentFile);
+        LocatorHudConfigStore.SaveResult recovered = store.save(requestedSnapshot);
+        assertSame(
+            ConfigSaveCoordinator.Event.RECOVERED,
+            coordinator.record(recovered).orElseThrow()
+        );
+
+        LocatorHudSettings restored = store.load().settings().orElseThrow();
+        assertSame(CoordinateDisplayMode.BOTH, restored.coordinateDisplay());
+        assertSame(CoordinateDisplayMode.HIDDEN, liveSettings.coordinateDisplay());
     }
 
     @Test
@@ -123,6 +158,7 @@ final class LocatorHudSavedSetupStoreTest {
             loaded.status()
         );
         assertTrue(loaded.settings().isEmpty());
+        assertTrue(loaded.blocksPersistence());
         assertSame(
             LocatorHudConfigStore.SaveStatus.BLOCKED_PROTECTED_CONFIG,
             saveResult.status()

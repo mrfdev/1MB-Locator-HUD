@@ -59,5 +59,11 @@ public final class LocatorHudSavedSetupStore {
             return this.status == LocatorHudConfigStore.LoadStatus.MIGRATED
                 && this.settings.isPresent();
         }
+
+        public boolean blocksPersistence() {
+            return this.status == LocatorHudConfigStore.LoadStatus.UNSUPPORTED_FUTURE_SCHEMA
+                || (this.status == LocatorHudConfigStore.LoadStatus.RECOVERED_MALFORMED
+                    && this.backupPath == null);
+        }
     }
 }

@@ -92,6 +92,14 @@ public final class DetailsPanelContent {
         boolean targetEntityEnabled,
         boolean autoHideEmptyValues
     ) {
+        public boolean hasPotentialRows() {
+            return this.biomeEnabled
+                || this.biomeTransitionEnabled
+                || this.movementSpeedEnabled
+                || this.targetBlockEnabled
+                || this.targetFluidEnabled
+                || this.targetEntityEnabled;
+        }
     }
 
     public record Values(

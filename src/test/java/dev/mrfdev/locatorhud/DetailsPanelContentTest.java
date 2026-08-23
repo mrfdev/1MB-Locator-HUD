@@ -96,6 +96,20 @@ final class DetailsPanelContentTest {
             boolean fluidEnabled = bit(settingsBits, 4);
             boolean entityEnabled = bit(settingsBits, 5);
             boolean autoHide = bit(settingsBits, 6);
+            DetailsPanelContent.Settings settings = new DetailsPanelContent.Settings(
+                biomeEnabled,
+                transitionEnabled,
+                speedEnabled,
+                blockEnabled,
+                fluidEnabled,
+                entityEnabled,
+                autoHide
+            );
+            assertEquals(
+                (settingsBits & 0b11_1111) != 0,
+                settings.hasPotentialRows(),
+                "settings=" + settingsBits
+            );
 
             for (int targetBits = 0; targetBits < 8; targetBits++) {
                 boolean blockPresent = bit(targetBits, 0);
@@ -111,15 +125,7 @@ final class DetailsPanelContentTest {
                 );
 
                 HudPanelContent content = DetailsPanelContent.compose(
-                    new DetailsPanelContent.Settings(
-                        biomeEnabled,
-                        transitionEnabled,
-                        speedEnabled,
-                        blockEnabled,
-                        fluidEnabled,
-                        entityEnabled,
-                        autoHide
-                    ),
+                    settings,
                     values
                 );
 

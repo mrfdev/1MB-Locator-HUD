@@ -2,6 +2,8 @@
 
 The current public release is 1.47.0 — Snapshot Public Beta 4. This prerelease requires testing.
 
+The current development version is 1.54.0.
+
 This roadmap records both accepted work and explicit non-goals. New functionality must remain standalone, client-only, backward compatible, and free of telemetry or custom networking.
 
 ## Approved lightweight features
@@ -118,6 +120,26 @@ Complete these in order where practical. Keep each change focused, preserve the 
     - Enabled broad Java source linting and made every source warning, including deprecation warnings, fail the build and CI.
     - Added a small isolated client smoke-test layer for startup and focused configuration-screen regressions with and without optional Mod Menu while keeping most coverage as fast unit tests.
     - Pinned Fabric Loom to the resolved 1.17.19 release and added Gradle distribution and dependency checksum verification.
+13. [x] Establish opt-in local performance and retention baselines before hot-path optimization.
+    - Added a bounded Java 25 Flight Recorder production-client task that captures hot methods, sampled allocations, old objects, and paths to GC roots without changing the release artifact.
+    - Added a configurable production-client UI soak that repeatedly exercises screen rebuilds, preset application, placement transitions, and persistence flushes under the same JFR profile.
+    - Kept both diagnostics outside normal build and CI execution; deterministic smoke and unit coverage remain the required gates.
+14. [x] Remove avoidable renderer work without replacing the row-model architecture.
+    - Reuse an unchanged row plan when its natural width already fits instead of copying and remeasuring every row and part on every rendered frame.
+    - When truncation is necessary, copy only the rows and parts whose text actually changes.
+    - Format only coordinate, angle, movement-speed, and target values whose rows can be displayed, and skip entirely disabled details content before layout work begins.
+15. [x] Make sampler snapshots read-only and lifecycle changes tick-owned.
+    - Restrict session initialization, dimension changes, position-discontinuity detection, tracker resets, and scheduled sampling to client ticks and explicit connection lifecycle events.
+    - Keep live position and view values responsive during rendering while refusing snapshots from sessions not yet established by a tick.
+    - Ensure render frequency cannot advance movement, linger, biome-transition, or theme state.
+16. [x] Condense configuration reads and repeated UI construction without adding a settings framework.
+    - Expose live settings through a read-only interface while retaining persistence-aware mutations on the client configuration facade.
+    - Remove duplicate getter forwarding from the facade and let the renderer, sampler, key actions, and screens consume the validated settings view directly.
+    - Reuse focused boolean, choice, and panel-header builders while keeping dependency-specific callbacks and responsive layout decisions explicit.
+17. [x] Make memory-retention and long-run stress checks unattended and red-capable.
+    - Verify that every settings and panel-placement screen created by the production-client UI soak becomes garbage-collectable after it closes.
+    - Run the soak under a bounded heap with JFR evidence and automatic out-of-memory heap-dump capture.
+    - Exercise the bounded movement, sampling, linger, biome-transition, and theme state machines for 250,000 deterministic iterations during the normal test suite.
 
 Optimization rule: profile before pursuing formatting micro-optimizations. Bounded world, biome, and target sampling is already implemented; pursue further hot-path changes only after measurement. A dependency-injection framework, event bus, background config writer, or broad rendering rewrite is not planned.
 
@@ -129,15 +151,21 @@ Optimization rule: profile before pursuing formatting micro-optimizations. Bound
   - Clear target linger immediately, leave the clipboard unchanged on a refused copy, and retain configured choices so they return when full debug information becomes available.
   - Keep the policy automatic and non-bypassable in Locator HUD. World name, direction/angles, biome information, and locally observed movement speed remain available.
 - [x] Preserve malformed configuration files as dated `.broken.json` backups, load safe defaults, and show one concise log warning.
-- [ ] Surface configuration-save failures in game instead of relying only on the structured failure result and concise log warning; retain unsaved values for retry where practical.
+- [x] Surface configuration-save failures in game instead of relying only on the structured failure result and concise log warning; retain unsaved values for retry where practical.
+  - Show native, translation-backed toasts once per failure episode and once after recovery for both the main configuration and the separate Saved setup.
+  - Keep live settings active and retry the newest main settings at a bounded interval after transient write failures.
+  - Retain and retry the exact Saved setup snapshot that the player explicitly requested, even if live settings change afterward.
+  - Never retry or overwrite protected newer-schema or unbacked-up malformed files automatically.
 - [x] Add a configuration schema version and explicit migration tests for legacy, missing, invalid, and future-facing fields.
 - [x] Cache biome and crosshair-target inspection at a modest update rate or until relevant input changes, while keeping coordinates and direction visually responsive.
 - [x] Add CI checks for Java 25 clean builds, unit tests, required JAR contents, client-only Fabric metadata, and startup both with and without Mod Menu.
 - [x] Add a regression check that rejects custom networking, telemetry, custom command registration, server-only dependencies, and accidental logging of player coordinates.
-- [ ] Publish cryptographic delivery evidence for public releases.
+- [x] Publish cryptographic delivery evidence for public releases.
   - [x] Generate a SHA-256 file beside every runtime JAR.
   - [x] Validate the Gradle distribution and resolved build dependencies by checksum.
-  - [ ] Add GitHub/Sigstore artifact attestations only after designing and reviewing the release workflow that will publish them.
+  - [x] Add GitHub/Sigstore artifact attestations through a release-only, tag-bound workflow with pinned actions and narrowly scoped publishing permissions.
+  - [x] Build and smoke-test before attestation, verify provenance before publication, upload the runtime JAR plus checksum to a draft, byte-compare both draft assets, and only then publish that verified draft.
+  - [x] Refuse mismatched, moved, or off-main tags; stale development labels; drifted release documentation; mutable action references; local actions outside the audited directory; and attempts to publish over an existing draft or release.
 
 ## Deferred and verification-gated CMI idea
 

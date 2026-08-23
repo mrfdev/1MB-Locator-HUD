@@ -14,7 +14,7 @@ import dev.mrfdev.locatorhud.ViewDirectionDisplay;
 import dev.mrfdev.locatorhud.WorldNameDisplay;
 import java.util.Objects;
 
-public final class LocatorHudSettings {
+public final class LocatorHudSettings implements LocatorHudSettingsView {
     private boolean enabled = true;
     private boolean accessibilitySettingsEnabled = false;
     private boolean mainPanelEnabled = true;

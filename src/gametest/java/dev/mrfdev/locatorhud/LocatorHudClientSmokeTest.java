@@ -3,15 +3,20 @@ package dev.mrfdev.locatorhud;
 import dev.mrfdev.locatorhud.config.BackgroundOpacity;
 import dev.mrfdev.locatorhud.config.ColorPalette;
 import dev.mrfdev.locatorhud.config.HudCorner;
+import dev.mrfdev.locatorhud.config.LocatorHudConfig;
 import dev.mrfdev.locatorhud.config.LocatorHudConfigScreen;
 import dev.mrfdev.locatorhud.config.LocatorHudPanelPlacementScreen;
 import dev.mrfdev.locatorhud.config.LocatorHudPreset;
+import dev.mrfdev.locatorhud.config.LocatorHudSettingsView;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.locks.LockSupport;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.CycleButton;
@@ -21,6 +26,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
+    private static final String UI_SOAK_ITERATIONS_PROPERTY = "locatorhud.uiSoakIterations";
+    private static final int MAX_UI_SOAK_ITERATIONS = 10_000;
+    private static final int UI_SOAK_GC_ATTEMPTS = 20;
+    private static final long UI_SOAK_GC_PAUSE_NANOS = 25_000_000L;
+
     @Override
     public void runTest(ClientGameTestContext context) {
         FabricLoader loader = FabricLoader.getInstance();
@@ -33,6 +43,7 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
             actualModMenu == expectedModMenu,
             "Expected Mod Menu loaded=" + expectedModMenu + ", found " + actualModMenu
         );
+        int uiSoakIterations = uiSoakIterations();
 
         context.runOnClient(client -> {
             require(client != null, "Minecraft client was unavailable");
@@ -43,12 +54,14 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                 require(settingsKey != null, "Open-settings key mapping was not registered");
                 require(settingsKey.isUnbound(), "Open-settings key did not default to unbound");
 
-                LocatorHudClient.instance().config().setBiomeThemeOverrideEnabled(false);
-                LocatorHudClient.instance().config().setAccessibilitySettingsEnabled(false);
-                LocatorHudClient.instance().config().setMainPanelMinimumWidth(PanelWidth.AUTO);
-                LocatorHudClient.instance().config().setMainPanelMaximumWidth(PanelWidth.AUTO);
-                LocatorHudClient.instance().config().setDetailsPanelMinimumWidth(PanelWidth.AUTO);
-                LocatorHudClient.instance().config().setDetailsPanelMaximumWidth(PanelWidth.AUTO);
+                LocatorHudConfig config = LocatorHudClient.instance().config();
+                LocatorHudSettingsView settings = config.settingsView();
+                config.setBiomeThemeOverrideEnabled(false);
+                config.setAccessibilitySettingsEnabled(false);
+                config.setMainPanelMinimumWidth(PanelWidth.AUTO);
+                config.setMainPanelMaximumWidth(PanelWidth.AUTO);
+                config.setDetailsPanelMinimumWidth(PanelWidth.AUTO);
+                config.setDetailsPanelMaximumWidth(PanelWidth.AUTO);
                 LocatorHudKeyMappings.openSettings(client);
                 require(
                     client.gui.screen() instanceof LocatorHudConfigScreen,
@@ -68,21 +81,21 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                 require(!accessibilityButton.getValue(), "Accessibility did not default to off");
                 cycleForward(accessibilityButton, 1);
                 require(
-                    LocatorHudClient.instance().config().accessibilitySettingsEnabled(),
+                    settings.accessibilitySettingsEnabled(),
                     "Accessibility control did not update the configuration"
                 );
-                LocatorHudClient.instance().config().setHudScale(HudScale.HUGE);
+                config.setHudScale(HudScale.HUGE);
                 accessibilityButton = findBooleanButton(
                     screen,
                     "option.locatorhud.accessibility_settings"
                 );
                 cycleForward(accessibilityButton, 1);
                 require(
-                    !LocatorHudClient.instance().config().accessibilitySettingsEnabled(),
+                    !settings.accessibilitySettingsEnabled(),
                     "Accessibility control did not turn off"
                 );
                 require(
-                    LocatorHudClient.instance().config().hudScale() == HudScale.NORMAL,
+                    settings.hudScale() == HudScale.NORMAL,
                     "Turning off accessibility did not return an oversized panel to 100%"
                 );
 
@@ -90,7 +103,7 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                 require(!magicCheckbox.selected(), "Biome-aware colors did not default to off");
                 magicCheckbox.onPress(null);
                 require(
-                    LocatorHudClient.instance().config().biomeThemeOverrideEnabled(),
+                    settings.biomeThemeOverrideEnabled(),
                     "Biome-aware colors checkbox did not update the configuration"
                 );
 
@@ -100,7 +113,7 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                 cycleForward(mainMaximumWidth, 2);
                 cycleForward(mainMinimumWidth, 4);
                 require(
-                    LocatorHudClient.instance().config().mainPanelWidthLimits().equals(
+                    settings.mainPanelWidthLimits().equals(
                         new PanelWidthLimits(PanelWidth.PX_240, PanelWidth.PX_240)
                     ),
                     "Crossed main width controls did not repair the companion bound"
@@ -145,10 +158,144 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                     client.gui.screen() == screen,
                     "Closing the placement editor did not return to configuration"
                 );
+                runUiSoak(client, previousScreen, uiSoakIterations);
             } finally {
                 client.gui.setScreen(previousScreen);
             }
         });
+    }
+
+    private static void runUiSoak(Minecraft client, Screen parent, int iterations) {
+        if (iterations == 0) {
+            return;
+        }
+
+        LocatorHudConfig config = LocatorHudClient.instance().config();
+        LocatorHudSettingsView settings = config.settingsView();
+        List<WeakReference<Screen>> closedScreens = new ArrayList<>(iterations * 2);
+        client.gui.setScreen(parent);
+        for (int iteration = 0; iteration < iterations; iteration++) {
+            closedScreens.addAll(runUiSoakCycle(
+                client,
+                parent,
+                config,
+                settings,
+                iteration
+            ));
+        }
+        verifyClosedScreensCollected(closedScreens);
+    }
+
+    private static List<WeakReference<Screen>> runUiSoakCycle(
+        Minecraft client,
+        Screen parent,
+        LocatorHudConfig config,
+        LocatorHudSettingsView settings,
+        int iteration
+    ) {
+        config.setAccessibilitySettingsEnabled(false);
+        LocatorHudKeyMappings.openSettings(client);
+        require(
+            client.gui.screen() instanceof LocatorHudConfigScreen,
+            soakMessage(iteration, "settings screen did not open")
+        );
+        LocatorHudConfigScreen screen = (LocatorHudConfigScreen) client.gui.screen();
+
+        CycleButton<Boolean> accessibilityButton = findBooleanButton(
+            screen,
+            "option.locatorhud.accessibility_settings"
+        );
+        cycleForward(accessibilityButton, 1);
+        require(
+            settings.accessibilitySettingsEnabled(),
+            soakMessage(iteration, "accessibility did not turn on")
+        );
+        accessibilityButton = findBooleanButton(
+            screen,
+            "option.locatorhud.accessibility_settings"
+        );
+        cycleForward(accessibilityButton, 1);
+        require(
+            !settings.accessibilitySettingsEnabled(),
+            soakMessage(iteration, "accessibility did not turn off")
+        );
+
+        CycleButton<LocatorHudPreset> presetButton = findPresetButton(screen);
+        cycleForward(presetButton, iteration % (LocatorHudPreset.values().length - 1) + 1);
+        LocatorHudPreset selectedPreset = presetButton.getValue();
+        findButton(screen, "button.locatorhud.apply_preset").onPress(null);
+        require(
+            findPresetButton(screen).getValue() == selectedPreset,
+            soakMessage(iteration, "preset selection changed during rebuild")
+        );
+
+        findButton(screen, "button.locatorhud.edit_panel_placement").onPress(null);
+        require(
+            client.gui.screen() instanceof LocatorHudPanelPlacementScreen,
+            soakMessage(iteration, "placement screen did not open")
+        );
+        LocatorHudPanelPlacementScreen placement =
+            (LocatorHudPanelPlacementScreen) client.gui.screen();
+        List<WeakReference<Screen>> references = List.of(
+            new WeakReference<>(screen),
+            new WeakReference<>(placement)
+        );
+        placement.onClose();
+        require(
+            client.gui.screen() == screen,
+            soakMessage(iteration, "placement screen did not return to settings")
+        );
+        screen.onClose();
+        require(
+            client.gui.screen() == parent,
+            soakMessage(iteration, "settings screen did not return to its parent")
+        );
+        return references;
+    }
+
+    private static void verifyClosedScreensCollected(
+        List<WeakReference<Screen>> closedScreens
+    ) {
+        for (int attempt = 0; attempt < UI_SOAK_GC_ATTEMPTS; attempt++) {
+            System.gc();
+            LockSupport.parkNanos(UI_SOAK_GC_PAUSE_NANOS);
+            if (retainedScreenCount(closedScreens) == 0) {
+                return;
+            }
+        }
+
+        long retained = retainedScreenCount(closedScreens);
+        throw new AssertionError(
+            "UI soak retained " + retained + " of " + closedScreens.size()
+                + " closed settings or placement screens after "
+                + UI_SOAK_GC_ATTEMPTS + " full-GC attempts"
+        );
+    }
+
+    private static long retainedScreenCount(List<WeakReference<Screen>> closedScreens) {
+        return closedScreens.stream().filter(reference -> reference.get() != null).count();
+    }
+
+    private static int uiSoakIterations() {
+        String configured = System.getProperty(UI_SOAK_ITERATIONS_PROPERTY, "0");
+        int iterations;
+        try {
+            iterations = Integer.parseInt(configured);
+        } catch (NumberFormatException exception) {
+            throw new AssertionError(
+                UI_SOAK_ITERATIONS_PROPERTY + " must be an integer: " + configured,
+                exception
+            );
+        }
+        require(
+            iterations >= 0 && iterations <= MAX_UI_SOAK_ITERATIONS,
+            UI_SOAK_ITERATIONS_PROPERTY + " must be between 0 and " + MAX_UI_SOAK_ITERATIONS
+        );
+        return iterations;
+    }
+
+    private static String soakMessage(int iteration, String message) {
+        return "UI soak iteration " + (iteration + 1) + ": " + message;
     }
 
     private static Checkbox findMagicCheckbox(Screen screen) {

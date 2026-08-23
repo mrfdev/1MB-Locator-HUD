@@ -16,8 +16,15 @@ public final class ConfigSaveDebouncer {
     }
 
     public void request() {
+        requestAfter(this.delayTicks);
+    }
+
+    public void requestAfter(int delayTicks) {
+        if (delayTicks < 1) {
+            throw new IllegalArgumentException("delayTicks must be positive");
+        }
         this.pending = true;
-        this.remainingTicks = this.delayTicks;
+        this.remainingTicks = delayTicks;
     }
 
     public boolean tick() {

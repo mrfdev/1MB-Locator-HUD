@@ -6,12 +6,12 @@ import dev.mrfdev.locatorhud.CoordinatePrecision;
 import dev.mrfdev.locatorhud.HudScale;
 import dev.mrfdev.locatorhud.PanelGeometry.Offset;
 import dev.mrfdev.locatorhud.PanelWidth;
-import dev.mrfdev.locatorhud.PanelWidthLimits;
 import dev.mrfdev.locatorhud.TargetNameMode;
 import dev.mrfdev.locatorhud.ViewAnglePrecision;
 import dev.mrfdev.locatorhud.ViewDirectionDisplay;
 import dev.mrfdev.locatorhud.WorldNameDisplay;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.Objects;
 import java.util.function.Consumer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -21,13 +21,21 @@ import org.slf4j.LoggerFactory;
 public final class LocatorHudConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger("locatorhud");
     private static final int SAVE_DEBOUNCE_TICKS = 10;
+    private static final int SAVE_RETRY_TICKS = 100;
+    private static final int MAX_PENDING_NOTICES = 8;
 
     private final LocatorHudConfigStore store;
     private final LocatorHudSavedSetupStore savedSetupStore;
     private final LocatorHudSettings settings;
-    private final ConfigSaveDebouncer saveDebouncer = new ConfigSaveDebouncer(
-        SAVE_DEBOUNCE_TICKS
+    private final ConfigSaveCoordinator settingsSaveCoordinator = new ConfigSaveCoordinator(
+        SAVE_DEBOUNCE_TICKS,
+        SAVE_RETRY_TICKS
     );
+    private final ConfigSaveCoordinator savedSetupSaveCoordinator = new ConfigSaveCoordinator(
+        SAVE_DEBOUNCE_TICKS,
+        SAVE_RETRY_TICKS
+    );
+    private final ArrayDeque<ConfigPersistenceNotice> persistenceNotices = new ArrayDeque<>();
     private final LocatorHudConfigStore.LoadStatus loadStatus;
     private final Path recoveredBackup;
     private String persistenceBlockReason;
@@ -35,6 +43,7 @@ public final class LocatorHudConfig {
     private LocatorHudConfigStore.SaveResult lastSavedSetupSaveResult =
         LocatorHudConfigStore.SaveResult.saved();
     private LocatorHudSettings savedSetup;
+    private LocatorHudSettings pendingSavedSetup;
 
     private LocatorHudConfig(
         LocatorHudConfigStore store,
@@ -54,6 +63,13 @@ public final class LocatorHudConfig {
                     ? loadResult.message()
                     : "The invalid configuration could not be backed up; use Reset to replace it explicitly";
             this.lastSaveResult = LocatorHudConfigStore.SaveResult.blocked(this.persistenceBlockReason);
+            recordSettingsSaveResult(this.lastSaveResult);
+        }
+        if (savedSetupLoadResult.blocksPersistence()) {
+            this.lastSavedSetupSaveResult = LocatorHudConfigStore.SaveResult.blocked(
+                savedSetupLoadResult.message()
+            );
+            recordSavedSetupSaveResult(this.lastSavedSetupSaveResult);
         }
     }
 
@@ -79,43 +95,52 @@ public final class LocatorHudConfig {
         }
         if (savedSetupLoadResult.requiresWriteBack()) {
             LocatorHudSettings migratedSavedSetup = savedSetupLoadResult.settings().orElseThrow();
-            config.lastSavedSetupSaveResult = savedSetupStore.save(migratedSavedSetup);
+            config.pendingSavedSetup = migratedSavedSetup.copy();
+            config.persistSavedSetup();
         }
         return config;
     }
 
     public LocatorHudConfigStore.SaveResult save() {
-        this.saveDebouncer.cancel();
+        this.settingsSaveCoordinator.cancelPending();
         return persistSettings();
     }
 
     public void tickPersistence() {
-        if (this.saveDebouncer.tick()) {
+        if (this.settingsSaveCoordinator.tick()) {
             persistSettings();
+        }
+        if (this.savedSetupSaveCoordinator.tick()) {
+            persistSavedSetup();
         }
     }
 
-    public LocatorHudConfigStore.SaveResult flushPendingSave() {
-        return this.saveDebouncer.takePending() ? persistSettings() : this.lastSaveResult;
+    /** Flushes both persistence channels during client shutdown. */
+    public LocatorHudConfigStore.SaveResult flushPendingSaves() {
+        LocatorHudConfigStore.SaveResult result = flushPendingSettingsSave();
+        if (this.savedSetupSaveCoordinator.takePending()) {
+            persistSavedSetup();
+        }
+        return result;
+    }
+
+    /** Flushes live settings without pulling an independent Saved setup retry forward. */
+    public LocatorHudConfigStore.SaveResult flushPendingSettingsSave() {
+        return this.settingsSaveCoordinator.takePending()
+            ? persistSettings()
+            : this.lastSaveResult;
     }
 
     private LocatorHudConfigStore.SaveResult persistSettings() {
         this.settings.validate();
         if (this.persistenceBlockReason != null) {
             this.lastSaveResult = LocatorHudConfigStore.SaveResult.blocked(this.persistenceBlockReason);
+            recordSettingsSaveResult(this.lastSaveResult);
             return this.lastSaveResult;
         }
 
-        LocatorHudConfigStore.SaveResult previousResult = this.lastSaveResult;
         this.lastSaveResult = this.store.save(this.settings);
-        if (!this.lastSaveResult.wasSaved()
-            && previousResult.status() != LocatorHudConfigStore.SaveStatus.FAILED) {
-            LOGGER.warn(
-                "Locator HUD settings could not be saved to {}: {}",
-                this.store.path(),
-                this.lastSaveResult.message()
-            );
-        }
+        recordSettingsSaveResult(this.lastSaveResult);
         return this.lastSaveResult;
     }
 
@@ -127,6 +152,10 @@ public final class LocatorHudConfig {
 
     public LocatorHudSettings snapshot() {
         return this.settings.copy();
+    }
+
+    public LocatorHudSettingsView settingsView() {
+        return this.settings;
     }
 
     public void applySettings(LocatorHudSettings replacement) {
@@ -142,19 +171,33 @@ public final class LocatorHudConfig {
         return this.savedSetup != null;
     }
 
+    public boolean canSaveCurrentSetup() {
+        return this.lastSavedSetupSaveResult.status()
+            != LocatorHudConfigStore.SaveStatus.BLOCKED_PROTECTED_CONFIG;
+    }
+
     public LocatorHudConfigStore.SaveResult saveCurrentSetup() {
-        flushPendingSave();
-        LocatorHudSettings snapshot = this.settings.copy();
+        flushPendingSettingsSave();
+        if (!canSaveCurrentSetup()) {
+            return this.lastSavedSetupSaveResult;
+        }
+        this.pendingSavedSetup = this.settings.copy();
+        this.savedSetupSaveCoordinator.cancelPending();
+        return persistSavedSetup();
+    }
+
+    private LocatorHudConfigStore.SaveResult persistSavedSetup() {
+        if (this.pendingSavedSetup == null) {
+            return this.lastSavedSetupSaveResult;
+        }
+
+        LocatorHudSettings snapshot = this.pendingSavedSetup;
         this.lastSavedSetupSaveResult = this.savedSetupStore.save(snapshot);
         if (this.lastSavedSetupSaveResult.wasSaved()) {
             this.savedSetup = snapshot;
-        } else {
-            LOGGER.warn(
-                "Locator HUD saved setup could not be written to {}: {}",
-                this.savedSetupStore.path(),
-                this.lastSavedSetupSaveResult.message()
-            );
+            this.pendingSavedSetup = null;
         }
+        recordSavedSetupSaveResult(this.lastSavedSetupSaveResult);
         return this.lastSavedSetupSaveResult;
     }
 
@@ -182,8 +225,8 @@ public final class LocatorHudConfig {
         return this.lastSaveResult;
     }
 
-    public boolean enabled() {
-        return this.settings.enabled();
+    public ConfigPersistenceNotice pollPersistenceNotice() {
+        return this.persistenceNotices.pollFirst();
     }
 
     public void setEnabled(boolean enabled) {
@@ -191,239 +234,103 @@ public final class LocatorHudConfig {
     }
 
     public void toggleEnabled() {
-        setEnabled(!enabled());
-    }
-
-    public boolean accessibilitySettingsEnabled() {
-        return this.settings.accessibilitySettingsEnabled();
+        setEnabled(!this.settings.enabled());
     }
 
     public void setAccessibilitySettingsEnabled(boolean accessibilitySettingsEnabled) {
         update(settings -> settings.setAccessibilitySettingsEnabled(accessibilitySettingsEnabled));
     }
 
-    public boolean mainPanelEnabled() {
-        return this.settings.mainPanelEnabled();
-    }
-
     public void setMainPanelEnabled(boolean mainPanelEnabled) {
         update(settings -> settings.setMainPanelEnabled(mainPanelEnabled));
-    }
-
-    public boolean detailsPanelEnabled() {
-        return this.settings.detailsPanelEnabled();
     }
 
     public void setDetailsPanelEnabled(boolean detailsPanelEnabled) {
         update(settings -> settings.setDetailsPanelEnabled(detailsPanelEnabled));
     }
 
-    public HudCorner corner() {
-        return this.settings.corner();
-    }
-
-    public void setCorner(HudCorner corner) {
-        update(settings -> settings.setCorner(corner));
-    }
-
-    public Offset mainPanelOffset() {
-        return this.settings.mainPanelOffset();
-    }
-
     public void setMainPanelPlacement(HudCorner corner, Offset offset) {
         update(settings -> settings.setMainPanelPlacement(corner, offset));
-    }
-
-    public CoordinateDisplayMode coordinateDisplay() {
-        return this.settings.coordinateDisplay();
     }
 
     public void setCoordinateDisplay(CoordinateDisplayMode coordinateDisplay) {
         update(settings -> settings.setCoordinateDisplay(coordinateDisplay));
     }
 
-    public CoordinatePrecision precision() {
-        return this.settings.precision();
-    }
-
     public void setPrecision(CoordinatePrecision precision) {
         update(settings -> settings.setPrecision(precision));
-    }
-
-    public boolean coordinateLensEnabled() {
-        return this.settings.coordinateLensEnabled();
     }
 
     public void setCoordinateLensEnabled(boolean coordinateLensEnabled) {
         update(settings -> settings.setCoordinateLensEnabled(coordinateLensEnabled));
     }
 
-    public CoordinateCopyFormat coordinateCopyFormat() {
-        return this.settings.coordinateCopyFormat();
-    }
-
     public void setCoordinateCopyFormat(CoordinateCopyFormat coordinateCopyFormat) {
         update(settings -> settings.setCoordinateCopyFormat(coordinateCopyFormat));
-    }
-
-    public boolean worldNameEnabled() {
-        return this.settings.worldNameEnabled();
-    }
-
-    public void setWorldNameEnabled(boolean worldNameEnabled) {
-        update(settings -> settings.setWorldNameEnabled(worldNameEnabled));
-    }
-
-    public WorldNameDisplay worldNameDisplay() {
-        return this.settings.worldNameDisplay();
     }
 
     public void setWorldNameDisplay(WorldNameDisplay worldNameDisplay) {
         update(settings -> settings.setWorldNameDisplay(worldNameDisplay));
     }
 
-    public boolean viewDirectionEnabled() {
-        return this.settings.viewDirectionEnabled();
-    }
-
-    public void setViewDirectionEnabled(boolean viewDirectionEnabled) {
-        update(settings -> settings.setViewDirectionEnabled(viewDirectionEnabled));
-    }
-
-    public ViewDirectionDisplay viewDirectionDisplay() {
-        return this.settings.viewDirectionDisplay();
-    }
-
     public void setViewDirectionDisplay(ViewDirectionDisplay viewDirectionDisplay) {
         update(settings -> settings.setViewDirectionDisplay(viewDirectionDisplay));
-    }
-
-    public boolean viewAnglesEnabled() {
-        return this.settings.viewAnglesEnabled();
     }
 
     public void setViewAnglesEnabled(boolean viewAnglesEnabled) {
         update(settings -> settings.setViewAnglesEnabled(viewAnglesEnabled));
     }
 
-    public ViewAnglePrecision viewAnglePrecision() {
-        return this.settings.viewAnglePrecision();
-    }
-
     public void setViewAnglePrecision(ViewAnglePrecision viewAnglePrecision) {
         update(settings -> settings.setViewAnglePrecision(viewAnglePrecision));
-    }
-
-    public boolean biomeEnabled() {
-        return this.settings.biomeEnabled();
     }
 
     public void setBiomeEnabled(boolean biomeEnabled) {
         update(settings -> settings.setBiomeEnabled(biomeEnabled));
     }
 
-    public boolean biomeTransitionEnabled() {
-        return this.settings.biomeTransitionEnabled();
-    }
-
     public void setBiomeTransitionEnabled(boolean biomeTransitionEnabled) {
         update(settings -> settings.setBiomeTransitionEnabled(biomeTransitionEnabled));
-    }
-
-    public boolean movementSpeedEnabled() {
-        return this.settings.movementSpeedEnabled();
     }
 
     public void setMovementSpeedEnabled(boolean movementSpeedEnabled) {
         update(settings -> settings.setMovementSpeedEnabled(movementSpeedEnabled));
     }
 
-    public boolean targetBlockEnabled() {
-        return this.settings.targetBlockEnabled();
-    }
-
     public void setTargetBlockEnabled(boolean targetBlockEnabled) {
         update(settings -> settings.setTargetBlockEnabled(targetBlockEnabled));
-    }
-
-    public boolean targetFluidEnabled() {
-        return this.settings.targetFluidEnabled();
     }
 
     public void setTargetFluidEnabled(boolean targetFluidEnabled) {
         update(settings -> settings.setTargetFluidEnabled(targetFluidEnabled));
     }
 
-    public boolean targetEntityEnabled() {
-        return this.settings.targetEntityEnabled();
-    }
-
     public void setTargetEntityEnabled(boolean targetEntityEnabled) {
         update(settings -> settings.setTargetEntityEnabled(targetEntityEnabled));
-    }
-
-    public TargetNameMode targetNameMode() {
-        return this.settings.targetNameMode();
     }
 
     public void setTargetNameMode(TargetNameMode targetNameMode) {
         update(settings -> settings.setTargetNameMode(targetNameMode));
     }
 
-    public boolean autoHideEmptyTargetValues() {
-        return this.settings.autoHideEmptyTargetValues();
-    }
-
     public void setAutoHideEmptyTargetValues(boolean autoHideEmptyTargetValues) {
         update(settings -> settings.setAutoHideEmptyTargetValues(autoHideEmptyTargetValues));
-    }
-
-    public boolean targetLingerEnabled() {
-        return this.settings.targetLingerEnabled();
     }
 
     public void setTargetLingerEnabled(boolean targetLingerEnabled) {
         update(settings -> settings.setTargetLingerEnabled(targetLingerEnabled));
     }
 
-    public HudScale hudScale() {
-        return this.settings.hudScale();
-    }
-
     public void setHudScale(HudScale hudScale) {
         update(settings -> settings.setHudScale(hudScale));
-    }
-
-    public PanelWidthLimits mainPanelWidthLimits() {
-        return this.settings.mainPanelWidthLimits();
-    }
-
-    public PanelWidth mainPanelMinimumWidth() {
-        return this.settings.mainPanelMinimumWidth();
     }
 
     public void setMainPanelMinimumWidth(PanelWidth minimumWidth) {
         update(settings -> settings.setMainPanelMinimumWidth(minimumWidth));
     }
 
-    public PanelWidth mainPanelMaximumWidth() {
-        return this.settings.mainPanelMaximumWidth();
-    }
-
     public void setMainPanelMaximumWidth(PanelWidth maximumWidth) {
         update(settings -> settings.setMainPanelMaximumWidth(maximumWidth));
-    }
-
-    public HudCorner detailsCorner() {
-        return this.settings.detailsCorner();
-    }
-
-    public void setDetailsCorner(HudCorner detailsCorner) {
-        update(settings -> settings.setDetailsCorner(detailsCorner));
-    }
-
-    public Offset detailsPanelOffset() {
-        return this.settings.detailsPanelOffset();
     }
 
     public void setDetailsPanelPlacement(HudCorner corner, Offset offset) {
@@ -437,76 +344,36 @@ public final class LocatorHudConfig {
         });
     }
 
-    public HudScale detailsHudScale() {
-        return this.settings.detailsHudScale();
-    }
-
     public void setDetailsHudScale(HudScale detailsHudScale) {
         update(settings -> settings.setDetailsHudScale(detailsHudScale));
-    }
-
-    public PanelWidthLimits detailsPanelWidthLimits() {
-        return this.settings.detailsPanelWidthLimits();
-    }
-
-    public PanelWidth detailsPanelMinimumWidth() {
-        return this.settings.detailsPanelMinimumWidth();
     }
 
     public void setDetailsPanelMinimumWidth(PanelWidth minimumWidth) {
         update(settings -> settings.setDetailsPanelMinimumWidth(minimumWidth));
     }
 
-    public PanelWidth detailsPanelMaximumWidth() {
-        return this.settings.detailsPanelMaximumWidth();
-    }
-
     public void setDetailsPanelMaximumWidth(PanelWidth maximumWidth) {
         update(settings -> settings.setDetailsPanelMaximumWidth(maximumWidth));
-    }
-
-    public ColorPalette palette() {
-        return this.settings.palette();
     }
 
     public void setPalette(ColorPalette palette) {
         update(settings -> settings.setPalette(palette));
     }
 
-    public boolean biomeThemeOverrideEnabled() {
-        return this.settings.biomeThemeOverrideEnabled();
-    }
-
     public void setBiomeThemeOverrideEnabled(boolean biomeThemeOverrideEnabled) {
         update(settings -> settings.setBiomeThemeOverrideEnabled(biomeThemeOverrideEnabled));
-    }
-
-    public BackgroundOpacity backgroundOpacity() {
-        return this.settings.backgroundOpacity();
     }
 
     public void setBackgroundOpacity(BackgroundOpacity backgroundOpacity) {
         update(settings -> settings.setBackgroundOpacity(backgroundOpacity));
     }
 
-    public BackgroundOpacity detailsBackgroundOpacity() {
-        return this.settings.detailsBackgroundOpacity();
-    }
-
     public void setDetailsBackgroundOpacity(BackgroundOpacity detailsBackgroundOpacity) {
         update(settings -> settings.setDetailsBackgroundOpacity(detailsBackgroundOpacity));
     }
 
-    public boolean panelShadow() {
-        return this.settings.panelShadow();
-    }
-
     public void setPanelShadow(boolean panelShadow) {
         update(settings -> settings.setPanelShadow(panelShadow));
-    }
-
-    public boolean textShadow() {
-        return this.settings.textShadow();
     }
 
     public void setTextShadow(boolean textShadow) {
@@ -515,7 +382,46 @@ public final class LocatorHudConfig {
 
     private void update(Consumer<LocatorHudSettings> change) {
         change.accept(this.settings);
-        this.saveDebouncer.request();
+        this.settingsSaveCoordinator.request();
+    }
+
+    private void recordSettingsSaveResult(LocatorHudConfigStore.SaveResult result) {
+        this.settingsSaveCoordinator.record(result).ifPresent(event -> {
+            enqueueNotice(new ConfigPersistenceNotice(
+                ConfigPersistenceNotice.Scope.SETTINGS,
+                event
+            ));
+            if (event == ConfigSaveCoordinator.Event.FAILED) {
+                LOGGER.warn(
+                    "Locator HUD settings could not be saved to {}: {}",
+                    this.store.path(),
+                    result.message()
+                );
+            }
+        });
+    }
+
+    private void recordSavedSetupSaveResult(LocatorHudConfigStore.SaveResult result) {
+        this.savedSetupSaveCoordinator.record(result).ifPresent(event -> {
+            enqueueNotice(new ConfigPersistenceNotice(
+                ConfigPersistenceNotice.Scope.SAVED_SETUP,
+                event
+            ));
+            if (event == ConfigSaveCoordinator.Event.FAILED) {
+                LOGGER.warn(
+                    "Locator HUD saved setup could not be written to {}: {}",
+                    this.savedSetupStore.path(),
+                    result.message()
+                );
+            }
+        });
+    }
+
+    private void enqueueNotice(ConfigPersistenceNotice notice) {
+        if (this.persistenceNotices.size() == MAX_PENDING_NOTICES) {
+            this.persistenceNotices.removeFirst();
+        }
+        this.persistenceNotices.addLast(notice);
     }
 
     private void reportLoadResult(LocatorHudConfigStore.LoadResult result) {

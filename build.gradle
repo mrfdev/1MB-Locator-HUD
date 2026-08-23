@@ -232,6 +232,63 @@ def policySources = files(
 )
 def buildDefinitionFile = layout.projectDirectory.file('build.gradle')
 def fabricMetadataFile = layout.projectDirectory.file('src/main/resources/fabric.mod.json')
+def workflowFiles = fileTree('.github') {
+    include 'workflows/*.yml', 'workflows/*.yaml'
+    include 'actions/**/action.yml', 'actions/**/action.yaml'
+}
+def localActionsRoot = layout.projectDirectory.dir('.github/actions')
+    .asFile.toPath().toAbsolutePath().normalize()
+def repositoryRoot = layout.projectDirectory.asFile.toPath().toAbsolutePath().normalize()
+
+tasks.register('verifyPinnedWorkflowActions') {
+    group = 'verification'
+    description = 'Rejects mutable third-party action references in GitHub workflows and local actions.'
+    inputs.files(workflowFiles)
+
+    doLast {
+        def actionDeclaration = ~/^\s*(?:-\s*)?uses\s*:/
+        def actionReference = ~/^\s*(?:-\s*)?uses\s*:\s*(?:"([^"]+)"|'([^']+)'|([^\s#]+))\s*(?:#.*)?$/
+        def immutableReference = ~/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.\/-]+)?@[0-9a-f]{40}/
+        List<String> violations = []
+        workflowFiles.files.sort().each { file ->
+            Files.readAllLines(file.toPath(), StandardCharsets.UTF_8).eachWithIndex { line, index ->
+                def matcher = actionReference.matcher(line)
+                if (!matcher.matches()) {
+                    if (actionDeclaration.matcher(line).find()) {
+                        violations.add(
+                            "${file}:${index + 1}: action reference must be a static scalar"
+                        )
+                    }
+                    return
+                }
+                String reference = matcher.group(1) ?: matcher.group(2) ?: matcher.group(3)
+                if (reference.startsWith('./')) {
+                    def localActionPath = repositoryRoot.resolve(reference.substring(2)).normalize()
+                    if (!localActionPath.startsWith(localActionsRoot)) {
+                        violations.add(
+                            "${file}:${index + 1}: local actions must live under .github/actions: ${reference}"
+                        )
+                        return
+                    }
+                    if (!Files.isRegularFile(localActionPath.resolve('action.yml'))
+                        && !Files.isRegularFile(localActionPath.resolve('action.yaml'))) {
+                        violations.add(
+                            "${file}:${index + 1}: local action has no action.yml or action.yaml: ${reference}"
+                        )
+                    }
+                } else if (!(reference ==~ immutableReference)) {
+                    violations.add("${file}:${index + 1}: ${reference}")
+                }
+            }
+        }
+        if (!violations.isEmpty()) {
+            throw new GradleException(
+                'GitHub Actions must use immutable 40-character commit SHAs:\n - '
+                    + violations.join('\n - ')
+            )
+        }
+    }
+}
 
 tasks.register('verifyClientOnlyPolicy') {
     group = 'verification'
@@ -286,6 +343,47 @@ tasks.register('verifyClientOnlyPolicy') {
 def xvfbInCi = providers.environmentVariable('CI')
     .map { value -> value.equalsIgnoreCase('true') }
     .orElse(false)
+def uiSoakIterations = providers.gradleProperty('locatorhud.uiSoakIterations')
+    .map { value ->
+        int iterations
+        try {
+            iterations = Integer.parseInt(value)
+        } catch (NumberFormatException exception) {
+            throw new GradleException(
+                "locatorhud.uiSoakIterations must be an integer, found '${value}'",
+                exception
+            )
+        }
+        if (iterations < 1 || iterations > 10_000) {
+            throw new GradleException(
+                'locatorhud.uiSoakIterations must be between 1 and 10000'
+            )
+        }
+        return iterations
+    }
+    .orElse(250)
+def profileDirectory = layout.buildDirectory.dir('profiles').get().asFile
+def clientProfileFile = new File(profileDirectory, 'locatorhud-client.jfr')
+def uiSoakProfileFile = new File(profileDirectory, 'locatorhud-ui-soak.jfr')
+def uiSoakHeapDumpFile = new File(profileDirectory, 'locatorhud-ui-soak-oom.hprof')
+def configureFlightRecording = {
+    ClientProductionRunTask task,
+    String recordingName,
+    File recordingFile ->
+    task.jvmArgs.add(
+        "-XX:StartFlightRecording:name=${recordingName},settings=profile,"
+            + 'memory-leaks=gc-roots,path-to-gc-roots=true,dumponexit=true,'
+            + 'maxage=30m,maxsize=128M,'
+            + 'report-on-exit=hot-methods,'
+            + 'report-on-exit=allocation-by-site,'
+            + 'report-on-exit=memory-leaks-by-class,'
+            + "filename=${recordingFile.absolutePath}"
+    )
+    task.doFirst {
+        Files.createDirectories(recordingFile.toPath().getParent())
+        Files.deleteIfExists(recordingFile.toPath())
+    }
+}
 
 def gametestJar = tasks.register('gametestJar', Jar) {
     group = 'verification'
@@ -322,6 +420,37 @@ tasks.register('runClientSmokeWithModMenu', ClientProductionRunTask) {
     useXVFB = xvfbInCi
 }
 
+tasks.register('runClientProfile', ClientProductionRunTask) { task ->
+    group = 'verification'
+    description = 'Runs the production client with a bounded Java Flight Recorder profile.'
+    runDir = layout.buildDirectory.dir('run/clientProfile')
+    configureFlightRecording(task, 'locatorhud-client', clientProfileFile)
+}
+
+tasks.register('runClientUiSoak', ClientProductionRunTask) { task ->
+    group = 'verification'
+    description = 'Repeatedly rebuilds the production configuration UI under a JFR profile.'
+    mods.from(gametestJar)
+    jvmArgs.addAll(
+        '-Xms256m',
+        '-Xmx512m',
+        '-XX:+HeapDumpOnOutOfMemoryError',
+        '-XX:+ExitOnOutOfMemoryError',
+        "-XX:HeapDumpPath=${uiSoakHeapDumpFile.absolutePath}",
+        '-Dfabric.client.gametest',
+        '-Dfabric.client.gametest.disableNetworkSynchronizer=true',
+        '-Dlocatorhud.expectModMenu=false',
+        "-Dlocatorhud.uiSoakIterations=${uiSoakIterations.get()}"
+    )
+    runDir = layout.buildDirectory.dir('run/clientUiSoak')
+    useXVFB = xvfbInCi
+    configureFlightRecording(task, 'locatorhud-ui-soak', uiSoakProfileFile)
+    task.doFirst {
+        Files.createDirectories(uiSoakHeapDumpFile.toPath().getParent())
+        Files.deleteIfExists(uiSoakHeapDumpFile.toPath())
+    }
+}
+
 tasks.named('assemble') {
     dependsOn tasks.named('generateReleaseChecksum')
 }
@@ -329,4 +458,5 @@ tasks.named('assemble') {
 tasks.named('check') {
     dependsOn tasks.named('verifyReleaseJar')
     dependsOn tasks.named('verifyClientOnlyPolicy')
+    dependsOn tasks.named('verifyPinnedWorkflowActions')
 }

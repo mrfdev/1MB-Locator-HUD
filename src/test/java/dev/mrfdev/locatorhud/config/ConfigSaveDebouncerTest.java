@@ -34,6 +34,18 @@ final class ConfigSaveDebouncerTest {
     }
 
     @Test
+    void anExplicitDelayCanScheduleALongerRetry() {
+        ConfigSaveDebouncer debouncer = new ConfigSaveDebouncer(2);
+
+        debouncer.requestAfter(4);
+
+        assertFalse(debouncer.tick());
+        assertFalse(debouncer.tick());
+        assertFalse(debouncer.tick());
+        assertTrue(debouncer.tick());
+    }
+
+    @Test
     void pendingWorkCanBeTakenOnceForAnExplicitFlush() {
         ConfigSaveDebouncer debouncer = new ConfigSaveDebouncer(5);
 
@@ -59,5 +71,9 @@ final class ConfigSaveDebouncerTest {
     void rejectsNonPositiveDelays() {
         assertThrows(IllegalArgumentException.class, () -> new ConfigSaveDebouncer(0));
         assertThrows(IllegalArgumentException.class, () -> new ConfigSaveDebouncer(-1));
+
+        ConfigSaveDebouncer debouncer = new ConfigSaveDebouncer(1);
+        assertThrows(IllegalArgumentException.class, () -> debouncer.requestAfter(0));
+        assertThrows(IllegalArgumentException.class, () -> debouncer.requestAfter(-1));
     }
 }

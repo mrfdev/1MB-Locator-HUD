@@ -1,5 +1,52 @@
 # Changelog
 
+## 1.54.0 — in development
+
+- Turned the production-client UI soak into a pass/fail retention check: every closed settings and placement screen is tracked weakly and the task fails if any remain reachable after bounded full-GC attempts.
+- Run the UI soak under a 512 MiB heap ceiling, exit on out-of-memory failures, and preserve an automatic heap dump alongside the JFR recording if memory exhaustion occurs.
+- Added a five-second, 250,000-iteration deterministic stress test that churns movement smoothing, sampling schedules, target linger, biome transitions, and biome-theme state before verifying every reset path.
+
+## 1.53.0 — development build
+
+- Added a live read-only settings view for render, sampling, key-action, placement, and configuration-screen reads while keeping every mutation on the persistence-aware client facade.
+- Removed the facade's duplicated read-only getter forwarding and unused legacy/corner-only mutation entry points so runtime consumers depend on validated settings rather than storage coordination.
+- Replaced repeated configuration-screen boolean, choice, and panel-header construction with small focused helpers while retaining explicit dependency refreshes, specialized values, tooltips, and responsive layout behavior.
+
+## 1.52.0 — development build
+
+- Made HUD snapshots read-only: rendering now copies live position and view values only from the session established by the latest client tick and never advances schedules, observes movement, or resets sampler state.
+- Client ticks now exclusively own session establishment, level/player/dimension changes, and position-discontinuity handling; connection events only clear state. This makes movement smoothing, target linger, biome notices, and theme transitions independent of render frame rate.
+- A render that occurs before tick initialization or during a session transition now skips the HUD for that frame instead of mutating or exposing stale sampled state.
+
+## 1.51.0 — development build
+
+- Added a no-truncation renderer fast path that reuses the original immutable row plan whenever the natural content width already fits, avoiding redundant row and row-part copies plus a second full measurement pass during normal gameplay.
+- Narrow panels now copy only rows and parts whose truncatable text actually changes, while preserving the established truncation order and configured minimum-width behavior.
+- Skip decimal, block, angle, movement-speed, and target-name formatting when their rows are not visible, and return before constructing an entirely disabled details panel.
+
+## 1.50.0 — development build
+
+- Added an opt-in production-client Java Flight Recorder task with bounded recording size and age, allocation profiling, hot-method reporting, old-object sampling, and GC-root leak analysis.
+- Added a deterministic production-client UI soak task that repeatedly rebuilds the responsive configuration screen, applies presets, enters and leaves panel placement, and flushes persistence while recording a JFR profile.
+- Default the soak to 250 cycles, allow explicit 1–10,000-cycle overrides, and keep both diagnostics outside normal builds and CI so regular development and releases pay no profiling overhead.
+
+## 1.49.0 — development build
+
+- Added a separate, manually dispatched release workflow that must run from an existing version tag on `main`, revalidates that tag before attestation and publication, and refuses mismatched versions, development labels, drifted release documentation, or an existing release.
+- Build and smoke-test release candidates on pinned GitHub-hosted actions before granting the isolated publishing job its narrowly scoped contents, OIDC, and attestation permissions.
+- Generate GitHub/Sigstore SLSA build provenance for the exact runtime JAR, verify repository, signer workflow, tag ref, commit, and GitHub-hosted runner before publishing, and append the verification command to the release notes.
+- Stage the runtime JAR together with its SHA-256 file only after every build and client-startup gate passes, then download and byte-compare both draft-release assets before making that verified draft public.
+- Added a release guide and a clean-build check that rejects mutable tag or branch references for every third-party GitHub Action and confines recursively checked local actions to `.github/actions`.
+
+## 1.48.0 — development build
+
+- Added native in-game notifications when the main configuration or separate Saved setup cannot be written, instead of relying on log output alone.
+- Keep live settings active after a failed main-config write and retry automatically at a bounded five-second interval; further changes coalesce normally and the newest settings are written when storage recovers.
+- Retain the exact explicitly requested Saved setup snapshot in memory after a transient failure and retry that snapshot independently, without silently replacing it with later live edits.
+- Keep Saved setup retries on their own five-second schedule even when unrelated sliders, panel drags, or screen closes flush the main settings.
+- Report recovery once persistence succeeds, avoid repeated failure-message spam, and keep newer-schema or unbacked-up files fail-closed without pointless retries or overwrites; disable the unusable Saved setup action with an explanatory tooltip while its file is protected.
+- Added focused scheduling and transition tests for normal debounce, retry timing, failure deduplication, protected files, and recovery.
+
 ## 1.47.0 — Snapshot Public Beta 4
 
 - Published 1.47.0 as the fourth public beta. This prerelease **requires testing** before broader recommendation.

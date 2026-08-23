@@ -1,6 +1,6 @@
 package dev.mrfdev.locatorhud;
 
-import dev.mrfdev.locatorhud.config.LocatorHudConfig;
+import dev.mrfdev.locatorhud.config.LocatorHudSettingsView;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
@@ -20,7 +20,7 @@ public final class ClientHudSampler {
     private static final String UNKNOWN_BIOME = "Unknown";
     private static final int UNDERGROUND_DEPTH_BLOCKS = 8;
 
-    private final LocatorHudConfig config;
+    private final LocatorHudSettingsView settings;
     private final HudSampleSchedule schedule = new HudSampleSchedule();
     private final MovementSpeedTracker movementSpeedTracker = new MovementSpeedTracker();
     private final TargetValueLinger targetValueLinger = new TargetValueLinger();
@@ -44,9 +44,9 @@ public final class ClientHudSampler {
     private double previousY;
     private double previousZ;
 
-    public ClientHudSampler(LocatorHudConfig config) {
-        this.config = Objects.requireNonNull(config, "config");
-        this.paletteColors = config.palette().colors();
+    public ClientHudSampler(LocatorHudSettingsView settings) {
+        this.settings = Objects.requireNonNull(settings, "settings");
+        this.paletteColors = settings.palette().colors();
     }
 
     public void tick(Minecraft client) {
@@ -57,12 +57,12 @@ public final class ClientHudSampler {
             return;
         }
 
-        ensureSession(currentLevel, currentPlayer);
+        updateSession(currentLevel, currentPlayer);
         observePosition(currentPlayer);
 
-        boolean detailsActive = this.config.enabled()
-            && this.config.detailsPanelEnabled();
-        boolean movementSpeedRequested = detailsActive && this.config.movementSpeedEnabled();
+        boolean detailsActive = this.settings.enabled()
+            && this.settings.detailsPanelEnabled();
+        boolean movementSpeedRequested = detailsActive && this.settings.movementSpeedEnabled();
         if (movementSpeedRequested) {
             this.movementSpeed = this.movementSpeedTracker.update(
                 currentPlayer.getX(),
@@ -74,11 +74,11 @@ public final class ClientHudSampler {
         }
 
         boolean biomeTransitionRequested = detailsActive
-            && this.config.biomeTransitionEnabled();
-        boolean biomeThemeRequested = this.config.enabled()
-            && this.config.biomeThemeOverrideEnabled();
+            && this.settings.biomeTransitionEnabled();
+        boolean biomeThemeRequested = this.settings.enabled()
+            && this.settings.biomeThemeOverrideEnabled();
         boolean biomeRequested = biomeThemeRequested
-            || detailsActive && (this.config.biomeEnabled() || biomeTransitionRequested);
+            || detailsActive && (this.settings.biomeEnabled() || biomeTransitionRequested);
         int targetSelection = detailsActive
             && DebugInfoPolicy.allowsTargetDetails(currentPlayer.isReducedDebugInfo())
             ? targetSelection()
@@ -109,7 +109,7 @@ public final class ClientHudSampler {
         );
         this.paletteColors = this.biomeThemeController.advance(
             biomeThemeRequested,
-            this.config.palette(),
+            this.settings.palette(),
             this.biomeThemeSample
         );
 
@@ -123,7 +123,7 @@ public final class ClientHudSampler {
             ));
         }
         this.targets = this.targetValueLinger.advance(
-            detailsActive && this.config.targetLingerEnabled(),
+            detailsActive && this.settings.targetLingerEnabled(),
             new TargetValueLinger.Selection(
                 (targetSelection & TARGET_BLOCK) != 0,
                 (targetSelection & TARGET_FLUID) != 0,
@@ -133,16 +133,17 @@ public final class ClientHudSampler {
         );
     }
 
+    /**
+     * Returns the live render values for the session established by the latest client tick.
+     * This method deliberately does not advance schedules, observe movement, or reset state.
+     */
     public HudSnapshot snapshot(Minecraft client) {
         LocalPlayer currentPlayer = client.player;
         ClientLevel currentLevel = client.level;
-        if (currentPlayer == null || currentLevel == null) {
-            reset();
+        if (!matchesSession(currentLevel, currentPlayer)) {
             return null;
         }
 
-        ensureSession(currentLevel, currentPlayer);
-        observePosition(currentPlayer);
         return new HudSnapshot(
             currentPlayer.getX(),
             currentPlayer.getY(),
@@ -171,7 +172,7 @@ public final class ClientHudSampler {
         this.hasPreviousPosition = false;
     }
 
-    private void ensureSession(ClientLevel currentLevel, LocalPlayer currentPlayer) {
+    private void updateSession(ClientLevel currentLevel, LocalPlayer currentPlayer) {
         Identifier currentDimension = currentLevel.dimension().identifier();
         if (this.level == currentLevel
             && this.player == currentPlayer
@@ -192,6 +193,14 @@ public final class ClientHudSampler {
         );
         resetTransientSamples();
         this.hasPreviousPosition = false;
+    }
+
+    private boolean matchesSession(ClientLevel currentLevel, LocalPlayer currentPlayer) {
+        return currentLevel != null
+            && currentPlayer != null
+            && this.level == currentLevel
+            && this.player == currentPlayer
+            && currentLevel.dimension().identifier().equals(this.dimension);
     }
 
     private void observePosition(LocalPlayer currentPlayer) {
@@ -215,13 +224,13 @@ public final class ClientHudSampler {
 
     private int targetSelection() {
         int selection = 0;
-        if (this.config.targetBlockEnabled()) {
+        if (this.settings.targetBlockEnabled()) {
             selection |= TARGET_BLOCK;
         }
-        if (this.config.targetFluidEnabled()) {
+        if (this.settings.targetFluidEnabled()) {
             selection |= TARGET_FLUID;
         }
-        if (this.config.targetEntityEnabled()) {
+        if (this.settings.targetEntityEnabled()) {
             selection |= TARGET_ENTITY;
         }
         return selection;
@@ -237,7 +246,7 @@ public final class ClientHudSampler {
         this.biomeThemeSample = Optional.empty();
         this.biomeTransition = Optional.empty();
         this.movementSpeed = 0.0D;
-        this.paletteColors = this.config.palette().colors();
+        this.paletteColors = this.settings.palette().colors();
         this.targets = CrosshairTargets.empty();
     }
 

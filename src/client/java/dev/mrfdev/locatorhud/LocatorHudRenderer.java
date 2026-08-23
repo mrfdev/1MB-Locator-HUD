@@ -1,7 +1,7 @@
 package dev.mrfdev.locatorhud;
 
 import dev.mrfdev.locatorhud.config.BackgroundOpacity;
-import dev.mrfdev.locatorhud.config.LocatorHudConfig;
+import dev.mrfdev.locatorhud.config.LocatorHudSettingsView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -13,23 +13,23 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 public final class LocatorHudRenderer {
-    private final LocatorHudConfig config;
+    private final LocatorHudSettingsView settings;
     private final ClientHudSampler sampler;
     private final HudPanelPlacements panelPlacements;
 
     public LocatorHudRenderer(
-        LocatorHudConfig config,
+        LocatorHudSettingsView settings,
         ClientHudSampler sampler,
         HudPanelPlacements panelPlacements
     ) {
-        this.config = Objects.requireNonNull(config, "config");
+        this.settings = Objects.requireNonNull(settings, "settings");
         this.sampler = Objects.requireNonNull(sampler, "sampler");
         this.panelPlacements = Objects.requireNonNull(panelPlacements, "panelPlacements");
     }
 
     public void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         Minecraft client = Minecraft.getInstance();
-        if (!this.config.enabled() || client.font == null) {
+        if (!this.settings.enabled() || client.font == null) {
             this.panelPlacements.update(null, null);
             return;
         }
@@ -42,10 +42,10 @@ public final class LocatorHudRenderer {
         Font font = client.font;
         HudPaletteColors palette = snapshot.paletteColors();
         PanelGeometry.Screen screen = new PanelGeometry.Screen(graphics.guiWidth(), graphics.guiHeight());
-        PanelGeometry.Placement mainPlacement = this.config.mainPanelEnabled()
+        PanelGeometry.Placement mainPlacement = this.settings.mainPanelEnabled()
             ? renderMainPanel(graphics, font, palette, snapshot, screen)
             : null;
-        PanelGeometry.Placement detailsPlacement = this.config.detailsPanelEnabled()
+        PanelGeometry.Placement detailsPlacement = this.settings.detailsPanelEnabled()
             ? renderDetailsPanel(graphics, font, palette, snapshot, screen, mainPlacement)
             : null;
         this.panelPlacements.update(mainPlacement, detailsPlacement);
@@ -58,39 +58,46 @@ public final class LocatorHudRenderer {
         HudSnapshot snapshot,
         PanelGeometry.Screen screen
     ) {
-        HudLayout layout = HudLayout.forPanel(this.config.backgroundOpacity().drawsPanel());
-        HudScale scale = this.config.hudScale();
-        ViewDirectionDisplay directionDisplay = this.config.viewDirectionDisplay();
+        HudLayout layout = HudLayout.forPanel(this.settings.backgroundOpacity().drawsPanel());
+        HudScale scale = this.settings.hudScale();
+        CoordinateDisplayMode coordinateDisplay = DebugInfoPolicy.coordinateDisplay(
+            snapshot.reducedDebugInfo(),
+            this.settings.coordinateDisplay()
+        );
+        CoordinatePrecision precision = this.settings.precision();
+        ViewDirectionDisplay directionDisplay = this.settings.viewDirectionDisplay();
         boolean directionEnabled = directionDisplay.showsDirection();
-        boolean anglesEnabled = this.config.viewAnglesEnabled();
+        boolean anglesEnabled = this.settings.viewAnglesEnabled();
+        boolean decimalCoordinates = coordinateDisplay.showsDecimal();
+        boolean blockCoordinates = coordinateDisplay.showsBlock();
+        ViewAnglePrecision anglePrecision = this.settings.viewAnglePrecision();
         HudPanelContent content = MainPanelContent.compose(
-            DebugInfoPolicy.coordinateDisplay(
-                snapshot.reducedDebugInfo(),
-                this.config.coordinateDisplay()
-            ),
-            this.config.worldNameDisplay(),
+            coordinateDisplay,
+            this.settings.worldNameDisplay(),
             directionEnabled,
             anglesEnabled,
             new MainPanelContent.Values(
-                this.config.precision().format(snapshot.x()),
-                this.config.precision().format(snapshot.y()),
-                this.config.precision().format(snapshot.z()),
-                CoordinatePrecision.BLOCK.format(snapshot.x()),
-                CoordinatePrecision.BLOCK.format(snapshot.y()),
-                CoordinatePrecision.BLOCK.format(snapshot.z()),
+                decimalCoordinates ? precision.format(snapshot.x()) : "",
+                decimalCoordinates ? precision.format(snapshot.y()) : "",
+                decimalCoordinates ? precision.format(snapshot.z()) : "",
+                blockCoordinates ? CoordinatePrecision.BLOCK.format(snapshot.x()) : "",
+                blockCoordinates ? CoordinatePrecision.BLOCK.format(snapshot.y()) : "",
+                blockCoordinates ? CoordinatePrecision.BLOCK.format(snapshot.z()) : "",
                 snapshot.world(),
-                DirectionNameFormatter.format(
-                    directionDisplay,
-                    snapshot.directionName(),
-                    snapshot.yaw()
-                ),
-                anglesEnabled
-                    ? ViewAngleFormatter.horizontal(snapshot.yaw(), this.config.viewAnglePrecision())
+                directionEnabled
+                    ? DirectionNameFormatter.format(
+                        directionDisplay,
+                        snapshot.directionName(),
+                        snapshot.yaw()
+                    )
                     : "",
                 anglesEnabled
-                    ? ViewAngleFormatter.vertical(snapshot.pitch(), this.config.viewAnglePrecision())
+                    ? ViewAngleFormatter.horizontal(snapshot.yaw(), anglePrecision)
                     : "",
-                coordinateLens(snapshot)
+                anglesEnabled
+                    ? ViewAngleFormatter.vertical(snapshot.pitch(), anglePrecision)
+                    : "",
+                coordinateLens(snapshot, precision)
             ),
             layout
         );
@@ -102,7 +109,7 @@ public final class LocatorHudRenderer {
             content,
             layout,
             PanelGeometry.maximumContentWidth(screen, layout, scale.percentage()),
-            this.config.mainPanelWidthLimits()
+            this.settings.mainPanelWidthLimits()
         );
         content = fitted.content();
         PanelGeometry.PanelSize size = PanelGeometry.measure(
@@ -114,10 +121,10 @@ public final class LocatorHudRenderer {
         );
         PanelGeometry.Placement placement = PanelGeometry.place(
             screen,
-            this.config.corner(),
+            this.settings.corner(),
             layout,
             size,
-            this.config.mainPanelOffset()
+            this.settings.mainPanelOffset()
         );
 
         graphics.pose().pushMatrix();
@@ -128,7 +135,7 @@ public final class LocatorHudRenderer {
                 graphics,
                 palette,
                 layout,
-                this.config.backgroundOpacity(),
+                this.settings.backgroundOpacity(),
                 size.unscaledWidth(),
                 size.unscaledHeight()
             );
@@ -139,14 +146,16 @@ public final class LocatorHudRenderer {
         return placement;
     }
 
-    private Optional<MainPanelContent.LensValues> coordinateLens(HudSnapshot snapshot) {
+    private Optional<MainPanelContent.LensValues> coordinateLens(
+        HudSnapshot snapshot,
+        CoordinatePrecision precision
+    ) {
         if (!DebugInfoPolicy.coordinateLensEnabled(
             snapshot.reducedDebugInfo(),
-            this.config.coordinateLensEnabled()
+            this.settings.coordinateLensEnabled()
         )) {
             return Optional.empty();
         }
-        CoordinatePrecision precision = this.config.precision();
         return OverworldNetherLens.project(
             snapshot.sourceDimension(),
             snapshot.x(),
@@ -166,47 +175,62 @@ public final class LocatorHudRenderer {
         PanelGeometry.Screen screen,
         PanelGeometry.Placement mainPlacement
     ) {
+        boolean biomeEnabled = this.settings.biomeEnabled();
+        boolean biomeTransitionEnabled = this.settings.biomeTransitionEnabled();
+        boolean movementSpeedEnabled = this.settings.movementSpeedEnabled();
+        boolean targetBlockEnabled = DebugInfoPolicy.targetDetailEnabled(
+            snapshot.reducedDebugInfo(),
+            this.settings.targetBlockEnabled()
+        );
+        boolean targetFluidEnabled = DebugInfoPolicy.targetDetailEnabled(
+            snapshot.reducedDebugInfo(),
+            this.settings.targetFluidEnabled()
+        );
+        boolean targetEntityEnabled = DebugInfoPolicy.targetDetailEnabled(
+            snapshot.reducedDebugInfo(),
+            this.settings.targetEntityEnabled()
+        );
+        DetailsPanelContent.Settings settings = new DetailsPanelContent.Settings(
+            biomeEnabled,
+            biomeTransitionEnabled,
+            movementSpeedEnabled,
+            targetBlockEnabled,
+            targetFluidEnabled,
+            targetEntityEnabled,
+            this.settings.autoHideEmptyTargetValues()
+        );
+        if (!settings.hasPotentialRows()) {
+            return null;
+        }
+
         CrosshairTargets targets = snapshot.targets();
-        TargetNameMode targetNameMode = this.config.targetNameMode();
-        HudLayout layout = HudLayout.forPanel(this.config.detailsBackgroundOpacity().drawsPanel());
-        HudScale scale = this.config.detailsHudScale();
+        TargetNameMode targetNameMode = this.settings.targetNameMode();
         HudPanelContent content = DetailsPanelContent.compose(
-            new DetailsPanelContent.Settings(
-                this.config.biomeEnabled(),
-                this.config.biomeTransitionEnabled(),
-                this.config.movementSpeedEnabled(),
-                DebugInfoPolicy.targetDetailEnabled(
-                    snapshot.reducedDebugInfo(),
-                    this.config.targetBlockEnabled()
-                ),
-                DebugInfoPolicy.targetDetailEnabled(
-                    snapshot.reducedDebugInfo(),
-                    this.config.targetFluidEnabled()
-                ),
-                DebugInfoPolicy.targetDetailEnabled(
-                    snapshot.reducedDebugInfo(),
-                    this.config.targetEntityEnabled()
-                ),
-                this.config.autoHideEmptyTargetValues()
-            ),
+            settings,
             new DetailsPanelContent.Values(
                 snapshot.biome(),
                 snapshot.biomeTransition(),
-                MovementSpeedFormatter.format(snapshot.movementSpeed()),
-                targets.block().display(targetNameMode),
-                targets.fluid().display(targetNameMode),
-                targets.entity().display(targetNameMode)
+                movementSpeedEnabled
+                    ? MovementSpeedFormatter.format(snapshot.movementSpeed())
+                    : "",
+                targetBlockEnabled ? targets.block().display(targetNameMode) : "",
+                targetFluidEnabled ? targets.fluid().display(targetNameMode) : "",
+                targetEntityEnabled ? targets.entity().display(targetNameMode) : ""
             )
         );
         if (content.isEmpty()) {
             return null;
         }
+        HudLayout layout = HudLayout.forPanel(
+            this.settings.detailsBackgroundOpacity().drawsPanel()
+        );
+        HudScale scale = this.settings.detailsHudScale();
         FittedPanelContent fitted = fitPanelContent(
             font,
             content,
             layout,
             PanelGeometry.maximumContentWidth(screen, layout, scale.percentage()),
-            this.config.detailsPanelWidthLimits()
+            this.settings.detailsPanelWidthLimits()
         );
         content = fitted.content();
         PanelGeometry.PanelSize size = PanelGeometry.measure(
@@ -217,14 +241,14 @@ public final class LocatorHudRenderer {
             scale.percentage()
         );
         boolean autoStack = mainPlacement != null
-            && this.config.detailsCorner() == this.config.corner()
-            && this.config.detailsPanelOffset().equals(PanelGeometry.Offset.ZERO);
+            && this.settings.detailsCorner() == this.settings.corner()
+            && this.settings.detailsPanelOffset().equals(PanelGeometry.Offset.ZERO);
         PanelGeometry.Offset placementOffset = autoStack
-            ? this.config.mainPanelOffset()
-            : this.config.detailsPanelOffset();
+            ? this.settings.mainPanelOffset()
+            : this.settings.detailsPanelOffset();
         PanelGeometry.Placement placement = PanelGeometry.place(
             screen,
-            this.config.detailsCorner(),
+            this.settings.detailsCorner(),
             layout,
             size,
             placementOffset
@@ -235,7 +259,7 @@ public final class LocatorHudRenderer {
                 placement,
                 mainPlacement,
                 layout,
-                this.config.detailsCorner(),
+                this.settings.detailsCorner(),
                 PanelGeometry.STACKED_PANEL_GAP
             );
         }
@@ -248,7 +272,7 @@ public final class LocatorHudRenderer {
                 graphics,
                 palette,
                 layout,
-                this.config.detailsBackgroundOpacity(),
+                this.settings.detailsBackgroundOpacity(),
                 size.unscaledWidth(),
                 size.unscaledHeight()
             );
@@ -270,7 +294,9 @@ public final class LocatorHudRenderer {
         int rowY = layout.verticalPadding();
         for (HudRow row : content.rows()) {
             int cursorX = textX;
-            for (HudRowPart part : row.parts()) {
+            List<HudRowPart> parts = row.parts();
+            for (int index = 0; index < parts.size(); index++) {
+                HudRowPart part = parts.get(index);
                 if (part instanceof HudGap gap) {
                     cursorX += gap.width();
                 } else if (part instanceof HudText text) {
@@ -280,9 +306,11 @@ public final class LocatorHudRenderer {
                         cursorX,
                         rowY,
                         roleColor(palette, text.role()),
-                        this.config.textShadow()
+                        this.settings.textShadow()
                     );
-                    cursorX += font.width(text.text());
+                    if (index + 1 < parts.size()) {
+                        cursorX += font.width(text.text());
+                    }
                 }
             }
             rowY += font.lineHeight + layout.rowGap();
@@ -315,7 +343,7 @@ public final class LocatorHudRenderer {
         if (!layout.drawsPanel()) {
             return;
         }
-        if (this.config.panelShadow()) {
+        if (this.settings.panelShadow()) {
             int shadowAlpha = Math.min(0x50, background.alpha());
             graphics.fill(1, 2, panelWidth + 1, panelHeight + 2, shadowAlpha << 24);
         }
@@ -324,11 +352,19 @@ public final class LocatorHudRenderer {
     }
 
     private static HudPanelContent fitContent(Font font, HudPanelContent content, int maximumWidth) {
-        List<HudRow> fittedRows = new ArrayList<>(content.rowCount());
-        for (HudRow row : content.rows()) {
-            fittedRows.add(fitRow(font, row, maximumWidth));
+        List<HudRow> originalRows = content.rows();
+        List<HudRow> fittedRows = null;
+        for (int index = 0; index < originalRows.size(); index++) {
+            HudRow originalRow = originalRows.get(index);
+            HudRow fittedRow = fitRow(font, originalRow, maximumWidth);
+            if (fittedRow != originalRow) {
+                if (fittedRows == null) {
+                    fittedRows = new ArrayList<>(originalRows);
+                }
+                fittedRows.set(index, fittedRow);
+            }
         }
-        return new HudPanelContent(fittedRows);
+        return fittedRows == null ? content : new HudPanelContent(fittedRows);
     }
 
     private static FittedPanelContent fitPanelContent(
@@ -338,11 +374,15 @@ public final class LocatorHudRenderer {
         int screenMaximumContentWidth,
         PanelWidthLimits widthLimits
     ) {
+        int naturalWidth = contentWidth(font, content);
         int constrainedWidth = widthLimits.constrainContentWidth(
-            contentWidth(font, content),
+            naturalWidth,
             screenMaximumContentWidth,
             layout
         );
+        if (naturalWidth <= constrainedWidth) {
+            return new FittedPanelContent(content, constrainedWidth);
+        }
         HudPanelContent fittedContent = fitContent(font, content, constrainedWidth);
         return new FittedPanelContent(
             fittedContent,
@@ -351,20 +391,29 @@ public final class LocatorHudRenderer {
     }
 
     private static HudRow fitRow(Font font, HudRow row, int maximumWidth) {
-        List<HudRowPart> fittedParts = new ArrayList<>(row.parts());
+        List<HudRowPart> originalParts = row.parts();
+        List<HudRowPart> fittedParts = null;
         int width = rowWidth(font, row);
-        for (int index = 0; index < fittedParts.size() && width > maximumWidth; index++) {
-            HudRowPart part = fittedParts.get(index);
+        for (int index = 0; index < originalParts.size() && width > maximumWidth; index++) {
+            HudRowPart part = fittedParts == null
+                ? originalParts.get(index)
+                : fittedParts.get(index);
             if (!(part instanceof HudText text) || !text.truncatable()) {
                 continue;
             }
             int originalTextWidth = font.width(text.text());
             int availableWidth = maximumWidth - (width - originalTextWidth);
+            if (originalTextWidth <= availableWidth) {
+                continue;
+            }
             HudText fittedText = text.withText(truncate(font, text.text(), availableWidth));
+            if (fittedParts == null) {
+                fittedParts = new ArrayList<>(originalParts);
+            }
             fittedParts.set(index, fittedText);
             width += font.width(fittedText.text()) - originalTextWidth;
         }
-        return new HudRow(fittedParts);
+        return fittedParts == null ? row : new HudRow(fittedParts);
     }
 
     private static int contentWidth(Font font, HudPanelContent content) {
@@ -390,9 +439,6 @@ public final class LocatorHudRenderer {
     private static String truncate(Font font, String value, int maximumWidth) {
         if (maximumWidth <= 0) {
             return "";
-        }
-        if (font.width(value) <= maximumWidth) {
-            return value;
         }
         String ellipsis = "…";
         if (maximumWidth < font.width(ellipsis)) {

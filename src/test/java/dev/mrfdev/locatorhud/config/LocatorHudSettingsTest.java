@@ -17,6 +17,28 @@ import org.junit.jupiter.api.Test;
 
 final class LocatorHudSettingsTest {
     @Test
+    void exposesLiveSettingsThroughAReadOnlyView() {
+        LocatorHudSettings settings = LocatorHudSettings.defaults();
+        LocatorHudSettingsView view = settings;
+
+        settings.setEnabled(false);
+        settings.setCoordinateLensEnabled(true);
+        settings.setDetailsPanelMinimumWidth(PanelWidth.PX_160);
+
+        assertFalse(view.enabled());
+        assertTrue(view.coordinateLensEnabled());
+        assertSame(PanelWidth.PX_160, view.detailsPanelMinimumWidth());
+    }
+
+    @Test
+    void readOnlyViewDeclaresOnlyParameterlessAccessors() {
+        for (var method : LocatorHudSettingsView.class.getDeclaredMethods()) {
+            assertEquals(0, method.getParameterCount(), method::getName);
+            assertFalse(method.getName().startsWith("set"), method::getName);
+        }
+    }
+
+    @Test
     void copiesSettingsWithoutSharingSubsequentMutations() {
         LocatorHudSettings original = LocatorHudSettings.defaults();
         LocatorHudSettings copy = original.copy();

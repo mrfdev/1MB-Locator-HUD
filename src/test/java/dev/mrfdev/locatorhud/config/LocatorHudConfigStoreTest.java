@@ -379,6 +379,38 @@ final class LocatorHudConfigStoreTest {
         assertFalse(settings.enabled());
     }
 
+    @Test
+    void aRetryWritesTheNewestLiveSettingsAfterStorageRecovers() throws IOException {
+        Path parentFile = this.temporaryDirectory.resolve("temporarily-blocked");
+        Files.writeString(parentFile, "occupied", StandardCharsets.UTF_8);
+        LocatorHudConfigStore store = new LocatorHudConfigStore(
+            parentFile.resolve("locator-hud.json")
+        );
+        LocatorHudSettings settings = LocatorHudSettings.defaults();
+        settings.setEnabled(false);
+        ConfigSaveCoordinator coordinator = new ConfigSaveCoordinator(1, 2);
+
+        LocatorHudConfigStore.SaveResult failed = store.save(settings);
+        assertSame(
+            ConfigSaveCoordinator.Event.FAILED,
+            coordinator.record(failed).orElseThrow()
+        );
+        settings.setBiomeEnabled(true);
+        assertFalse(coordinator.tick());
+        assertTrue(coordinator.tick());
+
+        Files.delete(parentFile);
+        LocatorHudConfigStore.SaveResult recovered = store.save(settings);
+        assertSame(
+            ConfigSaveCoordinator.Event.RECOVERED,
+            coordinator.record(recovered).orElseThrow()
+        );
+
+        LocatorHudSettings loaded = store.load().settings();
+        assertFalse(loaded.enabled());
+        assertTrue(loaded.biomeEnabled());
+    }
+
     private static String readFixture(String fileName) throws IOException {
         String resourcePath = "/config/" + fileName;
         try (InputStream input = LocatorHudConfigStoreTest.class.getResourceAsStream(resourcePath)) {

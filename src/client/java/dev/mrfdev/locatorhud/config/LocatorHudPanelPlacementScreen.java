@@ -35,6 +35,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
 
     private final Screen parent;
     private final LocatorHudConfig config;
+    private final LocatorHudSettingsView settings;
     private final HudPanelPlacements panelPlacements;
     private DragTarget dragging;
     private Placement dragPreview;
@@ -49,6 +50,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
         super(Component.translatable("screen.locatorhud.panel_placement.title"));
         this.parent = Objects.requireNonNull(parent, "parent");
         this.config = Objects.requireNonNull(config, "config");
+        this.settings = config.settingsView();
         this.panelPlacements = Objects.requireNonNull(panelPlacements, "panelPlacements");
     }
 
@@ -153,13 +155,13 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
         this.dragging = null;
         this.dragPreview = null;
         setDragging(false);
-        this.config.flushPendingSave();
+        this.config.flushPendingSettingsSave();
         return true;
     }
 
     @Override
     public void onClose() {
-        this.config.flushPendingSave();
+        this.config.flushPendingSettingsSave();
         this.minecraft.gui.setScreen(this.parent);
     }
 
@@ -182,14 +184,14 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
             : rendered.details();
         if (details == null) {
             details = fallback(DragTarget.DETAILS);
-            if (this.config.detailsCorner() == this.config.corner()
-                && this.config.detailsPanelOffset().equals(Offset.ZERO)) {
+            if (this.settings.detailsCorner() == this.settings.corner()
+                && this.settings.detailsPanelOffset().equals(Offset.ZERO)) {
                 details = PanelGeometry.stack(
                     screen(),
                     details,
                     main,
                     layout(DragTarget.DETAILS),
-                    this.config.detailsCorner(),
+                    this.settings.detailsCorner(),
                     PanelGeometry.STACKED_PANEL_GAP
                 );
             }
@@ -208,19 +210,19 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
         if (target == DragTarget.MAIN) {
             return PanelGeometry.place(
                 screen(),
-                this.config.corner(),
+                this.settings.corner(),
                 layout,
                 size,
-                this.config.mainPanelOffset()
+                this.settings.mainPanelOffset()
             );
         }
-        Offset detailsOffset = this.config.detailsCorner() == this.config.corner()
-            && this.config.detailsPanelOffset().equals(Offset.ZERO)
-                ? this.config.mainPanelOffset()
-                : this.config.detailsPanelOffset();
+        Offset detailsOffset = this.settings.detailsCorner() == this.settings.corner()
+            && this.settings.detailsPanelOffset().equals(Offset.ZERO)
+                ? this.settings.mainPanelOffset()
+                : this.settings.detailsPanelOffset();
         return PanelGeometry.place(
             screen(),
-            this.config.detailsCorner(),
+            this.settings.detailsCorner(),
             layout,
             size,
             detailsOffset
@@ -229,8 +231,8 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
 
     private HudLayout layout(DragTarget target) {
         boolean drawsPanel = target == DragTarget.MAIN
-            ? this.config.backgroundOpacity().drawsPanel()
-            : this.config.detailsBackgroundOpacity().drawsPanel();
+            ? this.settings.backgroundOpacity().drawsPanel()
+            : this.settings.detailsBackgroundOpacity().drawsPanel();
         return HudLayout.forPanel(drawsPanel);
     }
 

@@ -3,6 +3,7 @@ package dev.mrfdev.locatorhud;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.mrfdev.locatorhud.config.LocatorHudConfig;
 import dev.mrfdev.locatorhud.config.LocatorHudConfigScreen;
+import dev.mrfdev.locatorhud.config.LocatorHudSettingsView;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
@@ -70,7 +71,7 @@ final class LocatorHudKeyMappings {
         config.toggleEnabled();
         client.gui.hud.setOverlayMessage(
             Component.translatable(
-                config.enabled()
+                config.settingsView().enabled()
                     ? "message.locatorhud.enabled"
                     : "message.locatorhud.disabled"
             ),
@@ -95,10 +96,11 @@ final class LocatorHudKeyMappings {
         }
 
         Identifier dimension = client.level.dimension().identifier();
-        CoordinateCopyFormat format = config.coordinateCopyFormat();
+        LocatorHudSettingsView settings = config.settingsView();
+        CoordinateCopyFormat format = settings.coordinateCopyFormat();
         Optional<String> copyText = CoordinateCopyFormatter.format(
             format,
-            config.precision(),
+            settings.precision(),
             client.player.getX(),
             client.player.getY(),
             client.player.getZ(),
