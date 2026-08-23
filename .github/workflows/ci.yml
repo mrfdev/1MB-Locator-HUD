@@ -35,6 +35,9 @@ jobs:
       - name: Build and run all delivery checks
         run: ./gradlew clean build --configuration-cache --warning-mode=fail --no-daemon
 
+      - name: Build and verify the optional Paper bridge
+        run: ./gradlew -p bridge clean build --configuration-cache --warning-mode=fail --no-daemon
+
       - name: Verify generated checksum
         working-directory: build/libs
         run: sha256sum --check 1MB-Locator-HUD-*.jar.sha256
@@ -46,6 +49,7 @@ jobs:
           path: |
             build/libs/1MB-Locator-HUD-*.jar
             build/libs/1MB-Locator-HUD-*.jar.sha256
+            bridge/build/libs/1MB-Locator-HUD-CMI-Speed-Bridge-*.jar
           if-no-files-found: error
           retention-days: 14
 
@@ -54,7 +58,9 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: unit-test-report-${{ github.sha }}
-          path: build/reports/tests/test/
+          path: |
+            build/reports/tests/test/
+            bridge/build/reports/tests/test/
           if-no-files-found: ignore
           retention-days: 7
 

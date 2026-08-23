@@ -297,6 +297,10 @@ public final class LocatorHudConfig {
         update(settings -> settings.setMovementSpeedEnabled(movementSpeedEnabled));
     }
 
+    public void setCmiSpeedControlsEnabled(boolean cmiSpeedControlsEnabled) {
+        update(settings -> settings.setCmiSpeedControlsEnabled(cmiSpeedControlsEnabled));
+    }
+
     public void setTargetBlockEnabled(boolean targetBlockEnabled) {
         update(settings -> settings.setTargetBlockEnabled(targetBlockEnabled));
     }

@@ -37,6 +37,7 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
     private boolean biomeEnabled = false;
     private boolean biomeTransitionEnabled = false;
     private boolean movementSpeedEnabled = false;
+    private boolean cmiSpeedControlsEnabled = false;
     private boolean targetBlockEnabled = false;
     private boolean targetFluidEnabled = false;
     private boolean targetEntityEnabled = false;
@@ -236,6 +237,14 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
 
     void setMovementSpeedEnabled(boolean movementSpeedEnabled) {
         this.movementSpeedEnabled = movementSpeedEnabled;
+    }
+
+    public boolean cmiSpeedControlsEnabled() {
+        return this.cmiSpeedControlsEnabled;
+    }
+
+    void setCmiSpeedControlsEnabled(boolean cmiSpeedControlsEnabled) {
+        this.cmiSpeedControlsEnabled = cmiSpeedControlsEnabled;
     }
 
     public boolean targetBlockEnabled() {
@@ -441,6 +450,7 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
         this.biomeEnabled = source.biomeEnabled;
         this.biomeTransitionEnabled = source.biomeTransitionEnabled;
         this.movementSpeedEnabled = source.movementSpeedEnabled;
+        this.cmiSpeedControlsEnabled = source.cmiSpeedControlsEnabled;
         this.targetBlockEnabled = source.targetBlockEnabled;
         this.targetFluidEnabled = source.targetFluidEnabled;
         this.targetEntityEnabled = source.targetEntityEnabled;

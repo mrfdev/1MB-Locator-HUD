@@ -1,8 +1,11 @@
 package dev.mrfdev.locatorhud;
 
+import dev.mrfdev.locatorhud.cmi.CmiSpeedClientRuntime;
+import dev.mrfdev.locatorhud.cmi.CmiSpeedHudInteractions;
 import dev.mrfdev.locatorhud.config.LocatorHudConfig;
 import dev.mrfdev.locatorhud.config.LocatorHudSettingsView;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -24,10 +27,22 @@ public final class LocatorHudClient implements ClientModInitializer {
         this.panelPlacements = new HudPanelPlacements();
         LocatorHudSettingsView settings = this.config.settingsView();
         ClientHudSampler sampler = new ClientHudSampler(settings);
+        CmiSpeedClientRuntime cmiSpeedRuntime = new CmiSpeedClientRuntime(
+            modVersion(),
+            settings::cmiSpeedControlsEnabled
+        );
+        CmiSpeedHudInteractions cmiSpeedInteractions = new CmiSpeedHudInteractions(
+            settings,
+            cmiSpeedRuntime
+        );
+        cmiSpeedRuntime.initialize();
+        cmiSpeedInteractions.initialize();
         LocatorHudRenderer renderer = new LocatorHudRenderer(
             settings,
             sampler,
-            this.panelPlacements
+            this.panelPlacements,
+            cmiSpeedRuntime,
+            cmiSpeedInteractions
         );
         LocatorHudKeyMappings keyMappings = LocatorHudKeyMappings.register();
         ConfigPersistenceNotifier persistenceNotifier = new ConfigPersistenceNotifier();
@@ -43,10 +58,21 @@ public final class LocatorHudClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             keyMappings.handle(client, this.config);
+            cmiSpeedRuntime.tick();
+            cmiSpeedInteractions.tick();
             sampler.tick(client);
             this.config.tickPersistence();
             persistenceNotifier.tick(client, this.config);
         });
+    }
+
+    private static String modVersion() {
+        return FabricLoader.getInstance()
+            .getModContainer(MOD_ID)
+            .orElseThrow(() -> new IllegalStateException("Locator HUD metadata is unavailable"))
+            .getMetadata()
+            .getVersion()
+            .getFriendlyString();
     }
 
     public static LocatorHudClient instance() {

@@ -41,6 +41,7 @@ final class LocatorHudSavedSetupStoreTest {
         settings.setCoordinateDisplay(CoordinateDisplayMode.BOTH);
         settings.setBiomeEnabled(true);
         settings.setBiomeThemeOverrideEnabled(true);
+        settings.setCmiSpeedControlsEnabled(true);
         settings.setAccessibilitySettingsEnabled(true);
         settings.setHudScale(HudScale.HUGE);
         settings.setMainPanelMinimumWidth(PanelWidth.PX_160);
@@ -58,6 +59,7 @@ final class LocatorHudSavedSetupStoreTest {
         );
         assertTrue(loaded.settings().orElseThrow().biomeEnabled());
         assertTrue(loaded.settings().orElseThrow().biomeThemeOverrideEnabled());
+        assertTrue(loaded.settings().orElseThrow().cmiSpeedControlsEnabled());
         assertTrue(loaded.settings().orElseThrow().accessibilitySettingsEnabled());
         assertSame(HudScale.HUGE, loaded.settings().orElseThrow().hudScale());
         assertEquals(

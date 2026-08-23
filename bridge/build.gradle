@@ -1,0 +1,127 @@
+import java.nio.charset.StandardCharsets
+import java.util.zip.ZipFile
+
+plugins {
+    id 'java'
+}
+
+group = 'dev.mrfdev.locatorhud'
+version = providers.gradleProperty('bridgeVersion').get()
+
+base {
+    archivesName = '1MB-Locator-HUD-CMI-Speed-Bridge'
+}
+
+repositories {
+    maven {
+        name = 'PaperMC'
+        url = 'https://repo.papermc.io/repository/maven-public/'
+    }
+    mavenCentral()
+}
+
+dependencies {
+    compileOnly "io.papermc.paper:paper-api:${providers.gradleProperty('paperApiVersion').get()}"
+    testImplementation platform('org.junit:junit-bom:6.0.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+sourceSets {
+    test {
+        java {
+            // Compile the public client codec into tests only, so wire drift fails this nested build.
+            srcDir '../src/main/java'
+            include 'dev/mrfdev/locatorhud/bridge/**'
+            include 'dev/mrfdev/locatorhud/cmi/CmiSpeedProtocol.java'
+        }
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+    options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+def resourceBridgeVersion = version.toString()
+def runtimeBridgeJar = layout.buildDirectory.file(
+    "libs/1MB-Locator-HUD-CMI-Speed-Bridge-${resourceBridgeVersion}.jar"
+)
+
+tasks.named('processResources') {
+    inputs.property('bridgeVersion', resourceBridgeVersion)
+    filesMatching('plugin.yml') {
+        expand(bridgeVersion: resourceBridgeVersion)
+    }
+}
+
+tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest {
+        attributes(
+            'Implementation-Title': '1MB Locator HUD CMI Speed Bridge',
+            'Implementation-Version': project.version,
+            'Built-Jdk-Spec': '25'
+        )
+    }
+}
+
+tasks.register('verifyBridgeJar') {
+    group = 'verification'
+    description = 'Verifies the bridge identity and rejects bundled client or proprietary code.'
+    dependsOn tasks.named('jar')
+    inputs.file(runtimeBridgeJar)
+
+    doLast {
+        File archive = runtimeBridgeJar.get().asFile
+        new ZipFile(archive).withCloseable { zip ->
+            Set<String> requiredEntries = [
+                'META-INF/MANIFEST.MF',
+                'plugin.yml',
+                'config.yml'
+            ] as Set<String>
+            requiredEntries.each { entryName ->
+                if (zip.getEntry(entryName) == null) {
+                    throw new GradleException("Bridge JAR is missing ${entryName}")
+                }
+            }
+
+            List<String> unexpectedEntries = zip.entries().findAll { entry ->
+                !entry.isDirectory()
+                    && !requiredEntries.contains(entry.name)
+                    && !entry.name.startsWith('dev/mrfdev/locatorhud/bridge/')
+            }.collect { entry -> entry.name }.sort()
+            if (!unexpectedEntries.isEmpty()) {
+                throw new GradleException(
+                    'Bridge JAR contains unexpected client, dependency, test, or key entries:\n - '
+                        + unexpectedEntries.join('\n - ')
+                )
+            }
+
+            String pluginMetadata = zip.getInputStream(zip.getEntry('plugin.yml'))
+                .getText(StandardCharsets.UTF_8.name())
+            if (!pluginMetadata.contains('name: LocatorHudCmiSpeedBridge')
+                || !pluginMetadata.contains("version: '${resourceBridgeVersion}'")
+                || !pluginMetadata.contains("api-version: '26.2'")) {
+                throw new GradleException('Bridge JAR has unexpected plugin identity or version')
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('verifyBridgeJar')
+}

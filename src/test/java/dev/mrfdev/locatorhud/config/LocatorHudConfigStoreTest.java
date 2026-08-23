@@ -48,6 +48,7 @@ final class LocatorHudConfigStoreTest {
         assertFalse(result.settings().biomeThemeOverrideEnabled());
         assertFalse(result.settings().biomeTransitionEnabled());
         assertFalse(result.settings().movementSpeedEnabled());
+        assertFalse(result.settings().cmiSpeedControlsEnabled());
         assertFalse(result.settings().targetLingerEnabled());
         assertSame(TargetNameMode.API_ACCURATE, result.settings().targetNameMode());
         assertSame(WorldNameDisplay.BEHIND, result.settings().worldNameDisplay());
@@ -73,6 +74,7 @@ final class LocatorHudConfigStoreTest {
         settings.setBiomeThemeOverrideEnabled(true);
         settings.setBiomeTransitionEnabled(true);
         settings.setMovementSpeedEnabled(true);
+        settings.setCmiSpeedControlsEnabled(true);
         settings.setTargetLingerEnabled(true);
         settings.setTargetNameMode(TargetNameMode.FRIENDLY);
         settings.setWorldNameDisplay(WorldNameDisplay.IN_FRONT);
@@ -102,6 +104,7 @@ final class LocatorHudConfigStoreTest {
         assertTrue(loadResult.settings().biomeThemeOverrideEnabled());
         assertTrue(loadResult.settings().biomeTransitionEnabled());
         assertTrue(loadResult.settings().movementSpeedEnabled());
+        assertTrue(loadResult.settings().cmiSpeedControlsEnabled());
         assertTrue(loadResult.settings().targetLingerEnabled());
         assertSame(TargetNameMode.FRIENDLY, loadResult.settings().targetNameMode());
         assertSame(WorldNameDisplay.IN_FRONT, loadResult.settings().worldNameDisplay());
@@ -135,6 +138,7 @@ final class LocatorHudConfigStoreTest {
         assertTrue(document.contains("\"biomeThemeOverrideEnabled\": true"));
         assertTrue(document.contains("\"biomeTransitionEnabled\": true"));
         assertTrue(document.contains("\"movementSpeedEnabled\": true"));
+        assertTrue(document.contains("\"cmiSpeedControlsEnabled\": true"));
         assertTrue(document.contains("\"targetLingerEnabled\": true"));
         assertTrue(document.contains("\"targetNameMode\": \"FRIENDLY\""));
         assertTrue(document.contains("\"mainPanelOffsetX\": -14"));
@@ -164,6 +168,7 @@ final class LocatorHudConfigStoreTest {
         assertFalse(migrated.settings().coordinateLensEnabled());
         assertFalse(migrated.settings().biomeTransitionEnabled());
         assertFalse(migrated.settings().movementSpeedEnabled());
+        assertFalse(migrated.settings().cmiSpeedControlsEnabled());
         assertFalse(migrated.settings().targetLingerEnabled());
         assertSame(TargetNameMode.API_ACCURATE, migrated.settings().targetNameMode());
         assertSame(CoordinateDisplayMode.BLOCK_ONLY, migrated.settings().coordinateDisplay());

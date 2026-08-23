@@ -99,6 +99,7 @@ final class LocatorHudPresetTest {
         settings.setTextShadow(false);
         settings.setPanelShadow(false);
         settings.setCoordinateCopyFormat(CoordinateCopyFormat.CMI_TPPOS);
+        settings.setCmiSpeedControlsEnabled(true);
         settings.setMainPanelMinimumWidth(PanelWidth.PX_160);
         settings.setMainPanelMaximumWidth(PanelWidth.PX_280);
         settings.setDetailsPanelMinimumWidth(PanelWidth.PX_120);
@@ -116,6 +117,7 @@ final class LocatorHudPresetTest {
         assertFalse(result.textShadow());
         assertFalse(result.panelShadow());
         assertSame(CoordinateCopyFormat.CMI_TPPOS, result.coordinateCopyFormat());
+        assertTrue(result.cmiSpeedControlsEnabled());
         assertEquals(
             new PanelWidthLimits(PanelWidth.PX_160, PanelWidth.PX_280),
             result.mainPanelWidthLimits()
@@ -134,6 +136,7 @@ final class LocatorHudPresetTest {
         settings.setBiomeEnabled(true);
         settings.setBiomeTransitionEnabled(true);
         settings.setMovementSpeedEnabled(true);
+        settings.setCmiSpeedControlsEnabled(true);
         settings.setTargetBlockEnabled(true);
         settings.setTargetFluidEnabled(true);
         settings.setTargetEntityEnabled(true);

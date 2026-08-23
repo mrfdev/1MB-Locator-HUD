@@ -1,0 +1,10 @@
+# Stable signed identity label. The client binds it for the lifetime of one session.
+# Keep this different between production and every test environment.
+server-id: ''
+
+# Non-negative trust-anchor ID pinned alongside the public key by the client.
+key-id: -1
+
+# Absolute path to an external Ed25519 private key in PKCS#8 PEM or DER form.
+# The JVM property and environment variable documented in README.md override it.
+private-key-file: ''

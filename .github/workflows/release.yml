@@ -118,6 +118,9 @@ jobs:
       - name: Build and run all delivery checks
         run: ./gradlew clean build --configuration-cache --warning-mode=fail --no-daemon
 
+      - name: Build and verify the matching Paper bridge
+        run: ./gradlew -p bridge clean build --configuration-cache --warning-mode=fail --no-daemon
+
       - name: Verify generated checksum
         working-directory: build/libs
         env:

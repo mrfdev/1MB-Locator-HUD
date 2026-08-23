@@ -520,7 +520,7 @@ public final class LocatorHudConfigScreen extends Screen {
         ));
         List<Integer> targetBehaviorWidths = ConfigScreenLayout.equalColumnWidths(
             width,
-            2,
+            3,
             CONTROL_SPACING
         );
         section.addChild(controlRow(
@@ -537,6 +537,13 @@ public final class LocatorHudConfigScreen extends Screen {
                 "tooltip.locatorhud.target_linger",
                 this.settings.targetLingerEnabled(),
                 config::setTargetLingerEnabled
+            ),
+            booleanControl(
+                targetBehaviorWidths.get(2),
+                "option.locatorhud.cmi_speed_short",
+                "tooltip.locatorhud.cmi_speed",
+                this.settings.cmiSpeedControlsEnabled(),
+                config::setCmiSpeedControlsEnabled
             )
         ));
         addSizeAndBackgroundControls(

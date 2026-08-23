@@ -1,9 +1,15 @@
 package dev.mrfdev.locatorhud;
 
+import dev.mrfdev.locatorhud.CmiSpeedHudHitboxes.LocalPresetSpan;
+import dev.mrfdev.locatorhud.cmi.CmiSpeedClientRuntime;
+import dev.mrfdev.locatorhud.cmi.CmiSpeedHudInteractions;
+import dev.mrfdev.locatorhud.cmi.CmiSpeedProtocol;
 import dev.mrfdev.locatorhud.config.BackgroundOpacity;
 import dev.mrfdev.locatorhud.config.LocatorHudSettingsView;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.client.DeltaTracker;
@@ -16,18 +22,28 @@ public final class LocatorHudRenderer {
     private final LocatorHudSettingsView settings;
     private final ClientHudSampler sampler;
     private final HudPanelPlacements panelPlacements;
+    private final CmiSpeedClientRuntime cmiSpeedRuntime;
+    private final CmiSpeedHudInteractions cmiSpeedInteractions;
 
     public LocatorHudRenderer(
         LocatorHudSettingsView settings,
         ClientHudSampler sampler,
-        HudPanelPlacements panelPlacements
+        HudPanelPlacements panelPlacements,
+        CmiSpeedClientRuntime cmiSpeedRuntime,
+        CmiSpeedHudInteractions cmiSpeedInteractions
     ) {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.sampler = Objects.requireNonNull(sampler, "sampler");
         this.panelPlacements = Objects.requireNonNull(panelPlacements, "panelPlacements");
+        this.cmiSpeedRuntime = Objects.requireNonNull(cmiSpeedRuntime, "cmiSpeedRuntime");
+        this.cmiSpeedInteractions = Objects.requireNonNull(
+            cmiSpeedInteractions,
+            "cmiSpeedInteractions"
+        );
     }
 
     public void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+        this.cmiSpeedInteractions.clear();
         Minecraft client = Minecraft.getInstance();
         if (!this.settings.enabled() || client.font == null) {
             this.panelPlacements.update(null, null);
@@ -199,7 +215,11 @@ public final class LocatorHudRenderer {
             targetEntityEnabled,
             this.settings.autoHideEmptyTargetValues()
         );
-        if (!settings.hasPotentialRows()) {
+        Optional<CmiSpeedClientRuntime.AuthorityView> cmiAuthority =
+            this.settings.cmiSpeedControlsEnabled()
+                ? this.cmiSpeedRuntime.authorityView()
+                : Optional.empty();
+        if (!settings.hasPotentialRows() && cmiAuthority.isEmpty()) {
             return null;
         }
 
@@ -218,6 +238,23 @@ public final class LocatorHudRenderer {
                 targetEntityEnabled ? targets.entity().display(targetNameMode) : ""
             )
         );
+        CmiSpeedHudRow.Model cmiRow = null;
+        int cmiRowIndex = -1;
+        if (cmiAuthority.isPresent()) {
+            CmiSpeedClientRuntime.AuthorityView authority = cmiAuthority.get();
+            cmiRow = CmiSpeedHudRow.compose(
+                authority.movementType(),
+                authority.currentMultiplier(),
+                authority.walkPresetMask(),
+                authority.flyPresetMask(),
+                authority.canSet(),
+                authority.pending()
+            );
+            List<HudRow> rows = new ArrayList<>(content.rows());
+            cmiRowIndex = rows.size();
+            rows.add(cmiRow.row());
+            content = new HudPanelContent(rows);
+        }
         if (content.isEmpty()) {
             return null;
         }
@@ -264,6 +301,18 @@ public final class LocatorHudRenderer {
             );
         }
 
+        if (cmiRow != null && cmiRow.interactive()) {
+            publishCmiSpeedHitboxes(
+                font,
+                layout,
+                scale,
+                placement,
+                content.rows().get(cmiRowIndex),
+                cmiRow.buttonPartIndexes(),
+                cmiRowIndex
+            );
+        }
+
         graphics.pose().pushMatrix();
         try {
             graphics.pose().translate(placement.x(), placement.y());
@@ -281,6 +330,46 @@ public final class LocatorHudRenderer {
             graphics.pose().popMatrix();
         }
         return placement;
+    }
+
+    private void publishCmiSpeedHitboxes(
+        Font font,
+        HudLayout layout,
+        HudScale scale,
+        PanelGeometry.Placement placement,
+        HudRow row,
+        Map<CmiSpeedProtocol.Preset, Integer> buttonPartIndexes,
+        int rowIndex
+    ) {
+        Map<Integer, CmiSpeedProtocol.Preset> presetsByPart = new HashMap<>();
+        buttonPartIndexes.forEach((preset, partIndex) -> presetsByPart.put(partIndex, preset));
+        List<LocalPresetSpan> spans = new ArrayList<>(buttonPartIndexes.size());
+        int cursorX = layout.accentWidth() + layout.horizontalPadding();
+        List<HudRowPart> parts = row.parts();
+        for (int index = 0; index < parts.size(); index++) {
+            HudRowPart part = parts.get(index);
+            if (part instanceof HudGap gap) {
+                cursorX += gap.width();
+                continue;
+            }
+            if (part instanceof HudText text) {
+                int width = font.width(text.text());
+                CmiSpeedProtocol.Preset preset = presetsByPart.get(index);
+                if (preset != null && width > 0) {
+                    spans.add(new LocalPresetSpan(preset, cursorX, width));
+                }
+                cursorX += width;
+            }
+        }
+        int localRowY = layout.verticalPadding()
+            + rowIndex * (font.lineHeight + layout.rowGap());
+        this.cmiSpeedInteractions.publish(CmiSpeedHudHitboxes.toGuiSpace(
+            placement,
+            scale.factor(),
+            localRowY,
+            font.lineHeight,
+            spans
+        ));
     }
 
     private void drawContent(

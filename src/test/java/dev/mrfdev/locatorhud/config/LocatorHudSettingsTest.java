@@ -53,6 +53,7 @@ final class LocatorHudSettingsTest {
         copy.setBiomeThemeOverrideEnabled(true);
         copy.setBiomeTransitionEnabled(true);
         copy.setMovementSpeedEnabled(true);
+        copy.setCmiSpeedControlsEnabled(true);
         copy.setTargetLingerEnabled(true);
         copy.setTargetNameMode(TargetNameMode.FRIENDLY);
         copy.setViewDirectionDisplay(ViewDirectionDisplay.WITH_DETAILS);
@@ -73,6 +74,7 @@ final class LocatorHudSettingsTest {
         assertFalse(original.biomeThemeOverrideEnabled());
         assertFalse(original.biomeTransitionEnabled());
         assertFalse(original.movementSpeedEnabled());
+        assertFalse(original.cmiSpeedControlsEnabled());
         assertFalse(original.targetLingerEnabled());
         assertSame(TargetNameMode.API_ACCURATE, original.targetNameMode());
         assertSame(ViewDirectionDisplay.ON, original.viewDirectionDisplay());
@@ -92,6 +94,7 @@ final class LocatorHudSettingsTest {
         assertTrue(copy.biomeThemeOverrideEnabled());
         assertTrue(copy.biomeTransitionEnabled());
         assertTrue(copy.movementSpeedEnabled());
+        assertTrue(copy.cmiSpeedControlsEnabled());
         assertTrue(copy.targetLingerEnabled());
         assertSame(TargetNameMode.FRIENDLY, copy.targetNameMode());
         assertSame(ViewDirectionDisplay.WITH_DETAILS, copy.viewDirectionDisplay());

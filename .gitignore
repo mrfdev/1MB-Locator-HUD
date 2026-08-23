@@ -53,6 +53,9 @@ mods/
 !.env.example
 local.properties
 *.key
+*.pk8
+*.p8
+*.der
 *.pem
 *.keystore
 *.jks

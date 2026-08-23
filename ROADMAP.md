@@ -2,9 +2,9 @@
 
 The current public release is 1.47.0 — Snapshot Public Beta 4. This prerelease requires testing.
 
-The current development version is 1.54.0.
+The current development version is 1.55.0.
 
-This roadmap records both accepted work and explicit non-goals. New functionality must remain standalone, client-only, backward compatible, and free of telemetry or custom networking.
+This roadmap records both accepted work and explicit non-goals. Ordinary HUD functionality must remain standalone, client-only, backward compatible, and free of telemetry. The only approved custom exchange is the bounded, authenticated CMI capability below; it must be absent on every non-approved server.
 
 ## Approved lightweight features
 
@@ -159,7 +159,7 @@ Optimization rule: profile before pursuing formatting micro-optimizations. Bound
 - [x] Add a configuration schema version and explicit migration tests for legacy, missing, invalid, and future-facing fields.
 - [x] Cache biome and crosshair-target inspection at a modest update rate or until relevant input changes, while keeping coordinates and direction visually responsive.
 - [x] Add CI checks for Java 25 clean builds, unit tests, required JAR contents, client-only Fabric metadata, and startup both with and without Mod Menu.
-- [x] Add a regression check that rejects custom networking, telemetry, custom command registration, server-only dependencies, and accidental logging of player coordinates.
+- [x] Add a regression check that rejects unaudited custom networking, telemetry, custom command registration, server-only dependencies, and accidental logging of player coordinates.
 - [x] Publish cryptographic delivery evidence for public releases.
   - [x] Generate a SHA-256 file beside every runtime JAR.
   - [x] Validate the Gradle distribution and resolved build dependencies by checksum.
@@ -167,16 +167,17 @@ Optimization rule: profile before pursuing formatting micro-optimizations. Bound
   - [x] Build and smoke-test before attestation, verify provenance before publication, upload the runtime JAR plus checksum to a draft, byte-compare both draft assets, and only then publish that verified draft.
   - [x] Refuse mismatched, moved, or off-main tags; stale development labels; drifted release documentation; mutable action references; local actions outside the audited directory; and attempts to publish over an existing draft or release.
 
-## Deferred and verification-gated CMI idea
+## Authenticated 1MoreBlock CMI capability
 
-Do not implement or advertise CMI speed-changing support until every gate below is resolved. The read-only observed movement-speed row above is independent of this idea.
+The read-only observed movement-speed row remains independent from this optional, default-off server capability.
 
-- [ ] Verify CMI's supported command or API, live effective-speed source, permissions, denial response, and server acknowledgement.
-- [ ] Fail closed or show unavailable whenever CMI or the required permission cannot be confirmed.
-- [ ] Only after verification, consider an optional smaller-font line showing the acknowledged CMI walk or fly multiplier.
-- [ ] Only accept mouse interaction while an explicit screen such as chat is open, so normal world clicks are never captured.
-- [ ] Only after verified server acknowledgement, consider cycling `1×`, `2.5×`, and `5×` presets.
-- [ ] Make the active movement type, requested value, acknowledged value, denial, and unavailable state visually unambiguous.
+- [x] Verify CMI 9.8.9.8 command behavior, Paper walk/fly speed mapping, live effective permissions, numeric range grants, and the absence of a stable machine-readable CMI acknowledgement.
+- [x] Add a dedicated Paper 26.2 bridge that revalidates CMI, the dedicated bridge permission, the movement-specific CMI command permission, and the numeric preset range for every request.
+- [x] Require the exact original `1moreblock.com` entry plus a fresh Ed25519-signed session bound to the nonce, player UUID, server label, strictly increasing message sequence, capability masks, and short expiry. DNS results, branding, channel presence, chat, and command trees never authenticate the server.
+- [x] Register the client receiver only for an approved connection, clear all authority on unregister, disconnect, transfer, invalid data, or expiry, and keep the capability absent on other servers.
+- [x] Show only signed, currently permitted `1×`, `2.5×`, and `5×` walk or fly presets and accept clicks only while Chat is open.
+- [x] Dispatch the canonical command as the player, distinguish an already-active value from a dispatch, and acknowledge an applied change only after Paper's authoritative value matches on the following tick.
+- [x] Keep the bridge artifact, proprietary CMI/CMILib inputs, private signing key, live configuration, and test-server state outside the Fabric release JAR.
 
 ## Explicitly rejected or out of scope
 
@@ -188,5 +189,5 @@ Do not implement or advertise CMI speed-changing support until every gate below 
 - Adaptive-precision or hold-to-reveal coordinate modes.
 - A forced high-contrast accessibility lock.
 - Ore or entity scanning, seed/slime-derived information, entity-health overlays, or undiscovered-world information.
-- Automatic clipboard writes, automatic chat insertion, automatic coordinate sharing, telemetry, remote calls, or custom network messages.
+- Automatic clipboard writes, automatic chat insertion, automatic coordinate sharing, telemetry, remote calls, or custom network messages outside the authenticated CMI capability above.
 - CMI speed changes without verified permissions, denial handling, and authoritative server acknowledgement.

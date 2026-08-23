@@ -51,6 +51,8 @@ public interface LocatorHudSettingsView {
 
     boolean movementSpeedEnabled();
 
+    boolean cmiSpeedControlsEnabled();
+
     boolean targetBlockEnabled();
 
     boolean targetFluidEnabled();

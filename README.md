@@ -1,18 +1,18 @@
 # 1MB Locator HUD
 
-1MB Locator HUD is a client-only Fabric mod for Minecraft Java Edition 26.2. It replaces coordinate-heavy F3 use with compact, configurable main and details panels. It sends no network messages, requires no server plugin or permission, and works in singleplayer and multiplayer.
+1MB Locator HUD is a client-only Fabric mod for Minecraft Java Edition 26.2. It replaces coordinate-heavy F3 use with compact, configurable main and details panels. The ordinary HUD works in singleplayer and on any compatible server without a server plugin. A separate, default-off CMI speed capability is available only when the exact `1moreblock.com` entry proves itself through the signed 1MoreBlock bridge.
 
-The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Java Edition survival Minecraft server currently running Minecraft 26.2. It remains fully server-independent and can be used on any compatible server or in singleplayer.
+The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Java Edition survival Minecraft server currently running Minecraft 26.2. All location, direction, biome, target, visual, copying, and observed-speed features remain server-independent. On every non-1MoreBlock server, the optional CMI receiver is never installed and its controls remain absent and inert.
 
 ![Locator HUD icon](src/main/resources/assets/locatorhud/icon.png)
 
 ## Release status
 
 - **Current release:** [1MB Locator HUD 1.47.0 — Snapshot Public Beta 4](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.47.0), published as a prerelease that **requires testing**.
-- **In development:** 1.54.0, adding visible persistence recovery, an attested tag-bound release pipeline, opt-in diagnostics, renderer hot-path cleanup, tick-owned HUD sampling, a smaller read-only settings/UI boundary, and unattended retention/stress checks.
+- **In development:** 1.55.0, adding the default-off, authenticated 1MoreBlock CMI speed capability on top of the completed 1.54.0 persistence, release, diagnostics, renderer, sampling, and stress hardening.
 - **Previous beta:** [1MB Locator HUD 1.40.0 — Snapshot Public Beta 3](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.40.0).
 
-The feature, configuration, and build references below track the unreleased 1.54.0 development source. Installation and download links continue to point to the tested 1.47.0 Snapshot Public Beta 4, which still requires broader player testing before it should be treated as stable. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
+The feature, configuration, and build references below track the unreleased 1.55.0 development source. Installation and download links continue to point to the tested 1.47.0 Snapshot Public Beta 4, which still requires broader player testing before it should be treated as stable. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
 
 ## Features
 
@@ -21,6 +21,7 @@ The feature, configuration, and build references below track the unreleased 1.54
 - Optional friendly world/dimension name before or after the first coordinate row. When coordinates are hidden, the world name uses its own row.
 - Three-state view direction: the default four-way cardinal name, an opt-in eight-way name with a compact signed-axis hint, or off. Compact yaw/pitch angles remain independently toggleable in whole, one-decimal, or two-decimal degrees.
 - Optional biome, three-second biome-transition, smoothed horizontal movement-speed, and crosshair-target block, fluid, and entity rows with Friendly or API-accurate names.
+- Optional, default-off CMI walk/fly multiplier controls for `1×`, `2.5×`, and `5×` on authenticated 1MoreBlock sessions. The row shows only server-permitted presets, accepts clicks only while Chat is open, and updates only from signed authoritative results.
 - Optional auto-hide keeps empty target rows compact, while 0.5-second target linger prevents flicker over block edges.
 - Independently visible and positioned main and details panels. A live editor can drag either panel near any corner with small, recoverable X/Y offsets; an unmodified details panel stacks vertically when both panels share a corner.
 - Independent five-stop size sliders at 60%, 70%, 80%, 90%, and 100% for each panel. A default-off Accessibility switch adds 110%, 125%, and 150% choices while retaining screen-edge clamping.
@@ -91,6 +92,14 @@ If either configuration file cannot be written, Minecraft shows a local toast in
 
 The top-level **Accessibility** switch defaults to `OFF`. Turning it on exposes 110%, 125%, and 150% panel sizes, adds fuller keyboard/narrator usage guidance, and gives explicit reasons when a dependent setting is unavailable. It does not force a color palette or background. Turning it off returns any panel above 100% to Normal (100%); sizes from 60% through 100% are preserved.
 
+### Optional 1MoreBlock CMI controls
+
+The Details setting named **CMI** defaults to `OFF`. When enabled, Locator HUD considers the capability only for the exact original multiplayer entry `1moreblock.com` (optionally with a port). Before any controls appear, the server must advertise the dedicated channel and return a fresh Ed25519-signed session bound to this connection, the current player UUID, a strictly increasing message sequence, live permissions, supported presets, movement type, and a short expiry. A hostname, resolved address, MOTD, brand, command tree, chat message, or channel name is never enough by itself.
+
+The row identifies the signed `WALK` or `FLY` state and includes only the currently permitted `1×`, `2.5×`, and `5×` values. Open Chat to click a preset; ordinary gameplay clicks are never captured. The bridge rechecks CMI and the player's permissions at action time, dispatches the movement-specific command as that player, and reports the Paper walk/fly value after the command has taken effect. The client never changes or guesses the value optimistically.
+
+Missing CMI, a missing bridge permission, unsupported CMI, a bad signature, malformed, replayed, or rolled-back data, a channel unregister, a disconnect or transfer, an expired heartbeat, denial, or failed readback removes the capability. A newer signed permission snapshot is required before a denied or failed session can expose controls again. Connecting through any other saved address does not register the receiver at all. The rest of Locator HUD continues to work normally.
+
 ### Server-restricted debug information
 
 Some servers enable Minecraft's built-in reduced-debug state. Locator HUD reads the supported state already maintained on the local player and responds to changes while connected. While the restriction is active:
@@ -138,6 +147,7 @@ Existing unversioned and schema-1 configurations are migrated automatically to s
 | Details | Biome | `OFF` | Shows the biome at the player's current position. |
 | Details | Biome change | `OFF` | Briefly shows `Previous → Current` for three seconds after the biome beneath the player changes. It uses only the current client-known biome and does not scan or retain discovery history. When the normal Biome row is enabled, the notice temporarily replaces its value. |
 | Details | Movement speed | `OFF` | Shows locally observed horizontal movement in blocks per second, smoothed over half a second. It does not read or change CMI speed. |
+| Details | CMI | `OFF` | Shows signed, server-permitted CMI walk/fly multiplier presets only on an authenticated connection entered as `1moreblock.com`. It remains absent on every other server and accepts preset clicks only while Chat is open. |
 | Details | Target block, fluid, and entity | All `OFF` | Three independent crosshair-target rows. Empty enabled rows show an em dash unless auto-hide is on. Target sampling and rows are disabled under server-provided reduced debug. |
 | Details | Target names | API accurate | `API accurate` shows the full stable namespaced identifier, such as `minecraft:oak_log`. `Friendly` uses Minecraft's localized player-facing name, such as `Oak Log`, with the identifier as a safe fallback. |
 | Details | Auto-hide empty values | `OFF` | Hides empty block, fluid, and entity rows; does not hide an enabled biome row. Target linger may delay hiding briefly. If no rows remain visible, the entire details panel does not render. |
@@ -166,7 +176,9 @@ These screenshots were captured from the tested 1.22.0 Snapshot Public Beta 2. T
 
 ## Commands and networking
 
-The mod registers or executes no commands, sends no custom network messages, performs no telemetry or remote calls, and requires no server-side setup. It reads Minecraft's existing player reduced-debug flag; it does not intercept packets or introduce a protocol. `F8` can place command-shaped text on the local clipboard only after an explicit key press and only when reduced debug permits coordinates. The namespaced Vanilla TP format requires a server that exposes namespaced vanilla commands and grants teleport permission. The CMI format follows the documented [`tppos`](https://www.zrips.net/cmi/commands/) order and permission model; its client-known dimension path may need editing when the server uses a different CMI world name.
+The ordinary HUD registers or executes no commands, performs no telemetry or remote calls, and requires no server-side setup. `F8` can place command-shaped text on the local clipboard only after an explicit key press and only when reduced debug permits coordinates; it never sends or executes that text. The namespaced Vanilla TP format requires a server that exposes namespaced vanilla commands and grants teleport permission. The CMI copy format follows the documented [`tppos`](https://www.zrips.net/cmi/commands/) order and permission model; its client-known dimension path may need editing when the server uses a different CMI world name.
+
+The single networking exception is the optional `locatorhud:cmi_speed` plugin-message protocol described above. Its receiver is installed per connection only after the exact original 1MoreBlock entry passes the local prefilter. Every capability and result must then verify against the client-pinned public key. The separate Paper bridge is not bundled with the Fabric JAR, and proprietary CMI/CMILib JARs and the private signing key are never repository or release inputs.
 
 ## Building from source
 
@@ -181,12 +193,20 @@ On Windows, use `gradlew.bat clean build` instead.
 The verified runtime JAR, source JAR, and runtime checksum are written to:
 
 ```text
-build/libs/1MB-Locator-HUD-1.54.0.jar
-build/libs/1MB-Locator-HUD-1.54.0-sources.jar
-build/libs/1MB-Locator-HUD-1.54.0.jar.sha256
+build/libs/1MB-Locator-HUD-1.55.0.jar
+build/libs/1MB-Locator-HUD-1.55.0-sources.jar
+build/libs/1MB-Locator-HUD-1.55.0.jar.sha256
 ```
 
-The clean build runs the unit-test suite, treats Java source warnings as errors, rejects accidental server APIs, networking, telemetry, custom command registration, and location logging, and verifies the runtime JAR's client-only metadata, dependency floors, icon, and translations. The Gradle distribution and resolved build dependencies are checksum-verified.
+The clean build runs the unit-test suite, treats Java source warnings as errors, rejects server APIs, unaudited networking outside the narrowly allowlisted CMI client boundary, telemetry, custom command registration, and location logging, and verifies the runtime JAR's client-only metadata, dependency floors, icon, and translations. The Gradle distribution and resolved build dependencies are checksum-verified.
+
+Build the separately deployed Paper bridge with:
+
+```sh
+./gradlew -p bridge clean build
+```
+
+Its JAR is written under `bridge/build/libs/`. It compiles only against Paper API; CMI 9.8.9.8 and CMILib 1.5.9.9 are separately licensed runtime inputs and are not downloaded, bundled, or published by this project. The nested build has its own strict dependency checksums and verifies that the runtime JAR contains only bridge classes and required metadata. See [the bridge deployment guide](bridge/README.md).
 
 To run only the full unit-test suite:
 
@@ -222,13 +242,14 @@ The regular GitHub Actions workflow runs the strict clean build and both product
 
 ## Project structure
 
-- `src/main/java`: environment-neutral formatting, layout, option models, panel-content plans, width and drag-placement policies, reduced-debug disclosure policy, immutable HUD snapshots, sampling schedules, validated settings with a read-only runtime view, configuration storage, and save debounce/retry policy.
-- `src/client/java`: Fabric client initialization, centralized key mappings and explicit user actions, tick-owned HUD sampling with read-only render snapshots, rendering, latest panel-bound tracking, crosshair targeting, the persistence-aware configuration mutation facade, and focused configuration/placement UI builders.
+- `src/main/java`: environment-neutral formatting, layout, option models, panel-content plans, width and drag-placement policies, reduced-debug disclosure policy, immutable HUD snapshots, sampling schedules, validated settings, configuration storage, save debounce/retry policy, and the bounded signed CMI protocol/session validator.
+- `src/client/java`: Fabric client initialization, centralized key mappings and explicit user actions, tick-owned HUD sampling with read-only render snapshots, rendering and semantic hitbox tracking, crosshair targeting, the narrowly scoped CMI connection controller, the persistence-aware configuration mutation facade, and focused configuration/placement UI builders.
 - `src/main/resources`: Fabric metadata and the mod icon.
 - `src/client/resources`: client translations.
 - `src/test/java`: unit tests for formatting, display modes, exhaustive row-plan matrices, geometry and drag-placement boundaries, responsive screen policy, visibility rules, sampling cadence, theme classification and blending, presets and Saved setup, discrete slider behavior, save debounce/retry transitions, configuration migration and recovery, plus deterministic long-run state churn.
 - `src/test/resources`: versioned legacy-configuration fixtures used by migration tests.
 - `src/gametest`: an isolated Fabric client-test mod used for production startup, focused configuration-screen smoke tests, and the opt-in UI soak; it is not packaged in the release JAR.
+- `bridge`: a separate Paper 26.2 CMI speed bridge project and deployment guide; its artifact is never embedded in the Fabric JAR.
 - `.github/workflows/ci.yml`: the pinned Java 25 build, policy, packaging, checksum, and production-client checks.
 - `.github/workflows/release.yml`: the tag-bound build, smoke-test, GitHub/Sigstore attestation, and guarded GitHub release publisher.
 
