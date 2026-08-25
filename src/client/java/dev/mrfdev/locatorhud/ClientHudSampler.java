@@ -66,6 +66,7 @@ public final class ClientHudSampler {
         if (movementSpeedRequested) {
             this.movementSpeed = this.movementSpeedTracker.update(
                 currentPlayer.getX(),
+                currentPlayer.getY(),
                 currentPlayer.getZ()
             );
         } else {

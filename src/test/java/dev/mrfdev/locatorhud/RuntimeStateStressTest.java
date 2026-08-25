@@ -25,17 +25,19 @@ final class RuntimeStateStressTest {
             BiomeTransitionTracker transitions = new BiomeTransitionTracker();
             BiomeThemeController themes = new BiomeThemeController();
             double x = 0.0D;
+            double y = 64.0D;
             double z = 0.0D;
             int biomeRefreshes = 0;
             int targetRefreshes = 0;
 
             for (int iteration = 0; iteration < ITERATIONS; iteration++) {
                 x += 0.05D;
+                y += (iteration & 1) == 0 ? 0.01D : -0.01D;
                 z += (iteration & 1) == 0 ? 0.02D : -0.02D;
                 if (iteration != 0 && iteration % 50_000 == 0) {
                     x += 100.0D;
                 }
-                double speed = movement.update(x, z);
+                double speed = movement.update(x, y, z);
                 assertTrue(Double.isFinite(speed) && speed >= 0.0D);
 
                 int targetSelection = (iteration / 3) & 7;
@@ -80,7 +82,7 @@ final class RuntimeStateStressTest {
             assertTrue(targetRefreshes > 0 && targetRefreshes < ITERATIONS);
 
             movement.reset();
-            assertEquals(0.0D, movement.update(0.0D, 0.0D));
+            assertEquals(0.0D, movement.update(0.0D, 64.0D, 0.0D));
 
             schedule.reset();
             HudSampleSchedule.Refresh firstRefresh = schedule.advance(true, 0, 64, 0, 7);

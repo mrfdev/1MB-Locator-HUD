@@ -12,29 +12,45 @@ final class MovementSpeedTrackerTest {
     @Test
     void smoothsHorizontalMovementAcrossAHalfSecondWindow() {
         MovementSpeedTracker tracker = new MovementSpeedTracker();
-        assertEquals(0.0D, tracker.update(0.0D, 0.0D));
+        assertEquals(0.0D, tracker.update(0.0D, 64.0D, 0.0D));
 
         for (int tick = 1; tick <= MovementSpeedTracker.WINDOW_TICKS; tick++) {
             double expected = tick * 0.4D;
-            assertEquals(expected, tracker.update(tick * 0.2D, 0.0D), 0.000_001D);
+            assertEquals(expected, tracker.update(tick * 0.2D, 64.0D, 0.0D), 0.000_001D);
         }
-        assertEquals(4.0D, tracker.update(2.2D, 0.0D), 0.000_001D);
+        assertEquals(4.0D, tracker.update(2.2D, 64.0D, 0.0D), 0.000_001D);
     }
 
     @Test
-    void ignoresVerticalMovementAndResetsLargePositionCorrections() {
+    void tracksPureVerticalAscentAndDescentAcrossAHalfSecondWindow() {
+        MovementSpeedTracker ascending = new MovementSpeedTracker();
+        MovementSpeedTracker descending = new MovementSpeedTracker();
+        assertEquals(0.0D, ascending.update(0.0D, 64.0D, 0.0D));
+        assertEquals(0.0D, descending.update(0.0D, 64.0D, 0.0D));
+
+        for (int tick = 1; tick <= MovementSpeedTracker.WINDOW_TICKS; tick++) {
+            double expected = tick * 0.4D;
+            assertEquals(expected, ascending.update(0.0D, 64.0D + (tick * 0.2D), 0.0D), 0.000_001D);
+            assertEquals(expected, descending.update(0.0D, 64.0D - (tick * 0.2D), 0.0D), 0.000_001D);
+        }
+        assertEquals(4.0D, ascending.update(0.0D, 66.2D, 0.0D), 0.000_001D);
+        assertEquals(4.0D, descending.update(0.0D, 61.8D, 0.0D), 0.000_001D);
+    }
+
+    @Test
+    void resetsLargeThreeDimensionalPositionCorrections() {
         MovementSpeedTracker tracker = new MovementSpeedTracker();
-        tracker.update(0.0D, 0.0D);
-        assertEquals(0.0D, tracker.update(0.0D, 0.0D));
-        assertEquals(0.0D, tracker.update(17.0D, 0.0D));
-        assertEquals(0.4D, tracker.update(17.2D, 0.0D), 0.000_001D);
+        tracker.update(0.0D, 64.0D, 0.0D);
+        assertEquals(0.0D, tracker.update(0.0D, 64.0D, 0.0D));
+        assertEquals(0.0D, tracker.update(0.0D, 81.0D, 0.0D));
+        assertEquals(0.4D, tracker.update(0.0D, 81.2D, 0.0D), 0.000_001D);
     }
 
     @Test
     void resetsInvalidSamplesAndFormatsValuesCompactly() {
         MovementSpeedTracker tracker = new MovementSpeedTracker();
-        tracker.update(0.0D, 0.0D);
-        assertEquals(0.0D, tracker.update(Double.NaN, 0.0D));
+        tracker.update(0.0D, 64.0D, 0.0D);
+        assertEquals(0.0D, tracker.update(Double.NaN, 64.0D, 0.0D));
         assertEquals("4.3 b/s", MovementSpeedFormatter.format(4.25D));
         assertEquals("? b/s", MovementSpeedFormatter.format(Double.POSITIVE_INFINITY));
         assertEquals("? b/s", MovementSpeedFormatter.format(-1.0D));
@@ -56,15 +72,15 @@ final class MovementSpeedTrackerTest {
             6.95810513406852E-7
         };
         double x = 0.0D;
-        tracker.update(x, 0.0D);
+        tracker.update(x, 64.0D, 0.0D);
         for (double distance : distances) {
             x += distance;
-            tracker.update(x, 0.0D);
+            tracker.update(x, 64.0D, 0.0D);
         }
 
         double stoppedSpeed = 0.0D;
         for (int tick = 0; tick < MovementSpeedTracker.WINDOW_TICKS; tick++) {
-            stoppedSpeed = tracker.update(x, 0.0D);
+            stoppedSpeed = tracker.update(x, 64.0D, 0.0D);
         }
 
         assertTrue(stoppedSpeed >= 0.0D, "snapshot input must never be negative");

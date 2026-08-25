@@ -162,7 +162,7 @@
   "tooltip.locatorhud.details_position": "Choose the screen corner used by the details panel and clear its fine offset. Use Place panels for direct dragging.",
   "tooltip.locatorhud.biome": "Show the biome at your current position.",
   "tooltip.locatorhud.biome_transition": "Briefly show the previous and current biome for 3 seconds after you cross a biome boundary. Uses only the biome at your position.",
-  "tooltip.locatorhud.movement_speed": "Show smoothed horizontal movement speed in blocks per second. This is observed locally and does not read or change CMI speed.",
+  "tooltip.locatorhud.movement_speed": "Show smoothed three-dimensional movement speed in blocks per second, including ascent and descent. This is observed locally and does not read or change CMI speed.",
   "tooltip.locatorhud.cmi_speed": "Show authenticated CMI walk or fly multiplier controls when connected through 1moreblock.com. The controls remain absent on every other server and only accept clicks while chat is open. The server rechecks permission and reports the authoritative effective value; an already-current value is acknowledged without running a command.",
   "tooltip.locatorhud.target_block": "Show the block targeted by your crosshair. Target details are hidden while the server limits debug information.",
   "tooltip.locatorhud.target_fluid": "Show the fluid targeted by your crosshair. Target details are hidden while the server limits debug information.",

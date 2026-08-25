@@ -8,11 +8,10 @@ The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Jav
 
 ## Release status
 
-- **Current release:** [1MB Locator HUD 1.47.0 — Snapshot Public Beta 4](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.47.0), published as a prerelease that **requires testing**.
-- **In development:** 1.55.0, adding the default-off, authenticated 1MoreBlock CMI speed capability on top of the completed 1.54.0 persistence, release, diagnostics, renderer, sampling, and stress hardening.
-- **Previous beta:** [1MB Locator HUD 1.40.0 — Snapshot Public Beta 3](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.40.0).
+- **Current release:** [1MB Locator HUD 1.55.0 — Snapshot Public Beta 5](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.55.0), published as a tested prerelease for broader player testing.
+- **Previous beta:** [1MB Locator HUD 1.47.0 — Snapshot Public Beta 4](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.47.0).
 
-The feature, configuration, and build references below track the unreleased 1.55.0 development source. Installation and download links continue to point to the tested 1.47.0 Snapshot Public Beta 4, which still requires broader player testing before it should be treated as stable. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
+The feature, configuration, build, installation, and download references below describe the tested 1.55.0 Snapshot Public Beta 5. It remains a prerelease and should receive broader player testing before it is treated as stable. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
 
 ## Features
 
@@ -20,7 +19,7 @@ The feature, configuration, and build references below track the unreleased 1.55
 - Optional Overworld–Nether coordinate lens that shows the approximate mathematical X/Z counterpart without claiming that a portal exists or a destination is safe.
 - Optional friendly world/dimension name before or after the first coordinate row. When coordinates are hidden, the world name uses its own row.
 - Three-state view direction: the default four-way cardinal name, an opt-in eight-way name with a compact signed-axis hint, or off. Compact yaw/pitch angles remain independently toggleable in whole, one-decimal, or two-decimal degrees.
-- Optional biome, three-second biome-transition, smoothed horizontal movement-speed, and crosshair-target block, fluid, and entity rows with Friendly or API-accurate names.
+- Optional biome, three-second biome-transition, smoothed three-dimensional movement-speed, and crosshair-target block, fluid, and entity rows with Friendly or API-accurate names.
 - Optional, default-off CMI walk/fly multiplier controls for `1×`, `2.5×`, and `5×` on authenticated 1MoreBlock sessions. The row shows only server-permitted presets, accepts clicks only while Chat is open, and updates only from signed authoritative results.
 - Optional auto-hide keeps empty target rows compact, while 0.5-second target linger prevents flicker over block edges.
 - Independently visible and positioned main and details panels. A live editor can drag either panel near any corner with small, recoverable X/Y offsets; an unmodified details panel stacks vertically when both panels share a corner.
@@ -44,17 +43,17 @@ The feature, configuration, and build references below track the unreleased 1.55
 - [Fabric API 0.154.2+26.2](https://modrinth.com/mod/fabric-api)
 - [Mod Menu 20.0.1 or newer](https://modrinth.com/mod/modmenu) is optional but recommended
 
-## Installing Snapshot Public Beta 4
+## Installing Snapshot Public Beta 5
 
 1. Install Fabric Loader for Minecraft 26.2.
-2. Download [Fabric API](https://modrinth.com/mod/fabric-api) and [`1MB-Locator-HUD-1.47.0.jar`](https://github.com/mrfdev/1MB-Locator-HUD/releases/download/v1.47.0/1MB-Locator-HUD-1.47.0.jar).
+2. Download [Fabric API](https://modrinth.com/mod/fabric-api) and [`1MB-Locator-HUD-1.55.0.jar`](https://github.com/mrfdev/1MB-Locator-HUD/releases/download/v1.55.0/1MB-Locator-HUD-1.55.0.jar).
 3. Put both JAR files in the client instance's `mods/` folder.
 4. Optionally add [Mod Menu](https://modrinth.com/mod/modmenu) for the in-game configuration screen.
 5. Launch Minecraft with the Fabric profile.
 
 ## Verifying release downloads
 
-Snapshot Public Beta 4 predates the attested release workflow. Starting with the next public release produced from version 1.49.0 or later, GitHub will publish the runtime JAR together with its `.sha256` file and Sigstore build provenance. The release notes will contain commands specialized for that version.
+Starting with Snapshot Public Beta 5, GitHub publishes the runtime JAR together with its `.sha256` file and GitHub/Sigstore build provenance. The release notes contain commands specialized for that version.
 
 The checksum detects any byte change relative to the published digest:
 
@@ -146,7 +145,7 @@ Existing unversioned and schema-1 configurations are migrated automatically to s
 | Details | Details position | Top / Right | Top / Left, Top / Right, Bottom / Left, or Bottom / Right. Choosing a corner here clears the details panel's fine offset; **Place panels** can add a small offset. A zero-offset details panel automatically stacks when it shares the main panel's corner. |
 | Details | Biome | `OFF` | Shows the biome at the player's current position. |
 | Details | Biome change | `OFF` | Briefly shows `Previous → Current` for three seconds after the biome beneath the player changes. It uses only the current client-known biome and does not scan or retain discovery history. When the normal Biome row is enabled, the notice temporarily replaces its value. |
-| Details | Movement speed | `OFF` | Shows locally observed horizontal movement in blocks per second, smoothed over half a second. It does not read or change CMI speed. |
+| Details | Movement speed | `OFF` | Shows locally observed three-dimensional movement in blocks per second, including ascent and descent, smoothed over half a second. It does not read or change CMI speed. |
 | Details | CMI | `OFF` | Shows signed, server-permitted CMI walk/fly multiplier presets only on an authenticated connection entered as `1moreblock.com`. It remains absent on every other server and accepts preset clicks only while Chat is open. |
 | Details | Target block, fluid, and entity | All `OFF` | Three independent crosshair-target rows. Empty enabled rows show an em dash unless auto-hide is on. Target sampling and rows are disabled under server-provided reduced debug. |
 | Details | Target names | API accurate | `API accurate` shows the full stable namespaced identifier, such as `minecraft:oak_log`. `Friendly` uses Minecraft's localized player-facing name, such as `Oak Log`, with the identifier as a safe fallback. |

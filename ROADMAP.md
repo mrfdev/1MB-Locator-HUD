@@ -1,8 +1,6 @@
 # Roadmap
 
-The current public release is 1.47.0 — Snapshot Public Beta 4. This prerelease requires testing.
-
-The current development version is 1.55.0.
+The current public release is 1.55.0 — Snapshot Public Beta 5. This tested prerelease remains open for broader player testing.
 
 This roadmap records both accepted work and explicit non-goals. Ordinary HUD functionality must remain standalone, client-only, backward compatible, and free of telemetry. The only approved custom exchange is the bounded, authenticated CMI capability below; it must be absent on every non-approved server.
 
@@ -15,7 +13,7 @@ This roadmap records both accepted work and explicit non-goals. Ordinary HUD fun
   - Limit automatic conversion to the vanilla Overworld and Nether unless another dimension mapping is explicitly configured in the future.
   - Show it as a main-panel row and format X/Z with the selected Decimal precision.
 - [x] Add an optional observed movement-speed row to the details panel, defaulting to `OFF`.
-  - Measure horizontal local movement in blocks per second and smooth short client/server corrections over a 10-tick window.
+  - Measure three-dimensional local movement in blocks per second, including ascent and descent, and smooth short client/server corrections over a 10-tick window.
   - Keep it read-only and clearly separate from CMI multipliers or speed-changing controls.
 - [x] Expand `View direction` from `ON`/`OFF` to `ON`, `ON (with details)`, and `OFF`.
   - Preserve `ON` as the default and current four-way display.

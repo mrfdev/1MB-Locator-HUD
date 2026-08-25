@@ -1,7 +1,9 @@
 # Changelog
 
-## 1.55.0 — in development
+## 1.55.0 — Snapshot Public Beta 5
 
+- Published 1.55.0 as the fifth public beta after the clean build, optional bridge build, and production-client startup checks passed. This remains a prerelease for broader player testing.
+- Fixed observed movement speed to include vertical ascent and descent instead of measuring only horizontal X/Z travel.
 - Added an optional, default-off CMI walk/fly multiplier row for 1MoreBlock with fixed `1×`, `2.5×`, and `5×` presets. It appears only after the exact original `1moreblock.com` entry completes a fresh authenticated capability handshake, and it accepts clicks only while Chat is open.
 - Added a bounded Ed25519-signed protocol that binds one connection nonce, player UUID, random session, server label, a strictly increasing signed message sequence, live capability and preset masks, acknowledged multiplier, request order, and short expiry. Invalid, stale, replayed, rolled-back, denied, unregistered, disconnected, or unacknowledged state clears the controls.
 - Added a separately built Paper 26.2 bridge for verified CMI 9.8.9.x behavior. It requires a dedicated default-deny permission, rechecks movement-specific CMI permissions and numeric ranges for every request, dispatches as the player, and acknowledges a change only after Paper reports the requested speed on the following tick.

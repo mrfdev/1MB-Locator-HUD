@@ -10,22 +10,24 @@ public final class MovementSpeedTracker {
     private int nextDistance;
     private boolean hasPreviousPosition;
     private double previousX;
+    private double previousY;
     private double previousZ;
 
-    public double update(double x, double z) {
-        if (!Double.isFinite(x) || !Double.isFinite(z)) {
+    public double update(double x, double y, double z) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
             reset();
             return 0.0D;
         }
         if (!this.hasPreviousPosition) {
-            remember(x, z);
+            remember(x, y, z);
             return 0.0D;
         }
 
         double deltaX = x - this.previousX;
+        double deltaY = y - this.previousY;
         double deltaZ = z - this.previousZ;
-        remember(x, z);
-        double distanceSquared = deltaX * deltaX + deltaZ * deltaZ;
+        remember(x, y, z);
+        double distanceSquared = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
         if (!Double.isFinite(distanceSquared)
             || distanceSquared > DISCONTINUITY_DISTANCE_SQUARED) {
             clearWindow();
@@ -42,11 +44,13 @@ public final class MovementSpeedTracker {
         clearWindow();
         this.hasPreviousPosition = false;
         this.previousX = 0.0D;
+        this.previousY = 0.0D;
         this.previousZ = 0.0D;
     }
 
-    private void remember(double x, double z) {
+    private void remember(double x, double y, double z) {
         this.previousX = x;
+        this.previousY = y;
         this.previousZ = z;
         this.hasPreviousPosition = true;
     }
