@@ -2,7 +2,6 @@ package dev.mrfdev.locatorhud.bridge;
 
 import java.security.PrivateKey;
 import java.security.SecureRandom;
-import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +27,7 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
     private final SecureRandom secureRandom = new SecureRandom();
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final Map<UUID, Long> lastHelloNanos = new HashMap<>();
+    private final Map<UUID, RequestAdmissionState.RateWindow> requestRateWindows = new HashMap<>();
 
     private PrivateKey privateKey;
     private int keyId;
@@ -65,6 +65,7 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
         sendRevocations();
         sessions.clear();
         lastHelloNanos.clear();
+        requestRateWindows.clear();
         privateKey = null;
 
         Messenger messenger = getServer().getMessenger();
@@ -123,12 +124,13 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
     }
 
     private void handleHello(Player player, BridgeProtocol.Hello hello) {
+        UUID playerId = player.getUniqueId();
         long nowNanos = System.nanoTime();
-        Long previousHello = lastHelloNanos.get(player.getUniqueId());
+        Long previousHello = lastHelloNanos.get(playerId);
         if (previousHello != null && nowNanos - previousHello < MINIMUM_HELLO_INTERVAL_NANOS) {
             return;
         }
-        lastHelloNanos.put(player.getUniqueId(), nowNanos);
+        lastHelloNanos.put(playerId, nowNanos);
 
         long nowMillis = System.currentTimeMillis();
         long sessionId;
@@ -137,8 +139,11 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
         } while (sessionId == 0L);
         Session session = new Session(
                 sessionId,
-                hello.nonce());
-        sessions.put(player.getUniqueId(), session);
+                hello.nonce(),
+                requestRateWindows.computeIfAbsent(
+                        playerId,
+                        ignored -> new RequestAdmissionState.RateWindow(MINIMUM_REQUEST_INTERVAL_NANOS)));
+        sessions.put(playerId, session);
         sendSnapshot(player, session, nowMillis);
     }
 
@@ -149,26 +154,29 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
                 || session.sessionId != request.sessionId()) {
             return;
         }
-        if (request.requestId() <= session.lastRequestId) {
+        if (!session.requestAdmission.consumeRequestId(request.requestId())) {
             return;
         }
-        session.lastRequestId = request.requestId();
 
         BridgeProtocol.MovementType movementType = player.isFlying()
                 ? BridgeProtocol.MovementType.FLY
                 : BridgeProtocol.MovementType.WALK;
         long nowNanos = System.nanoTime();
         if (session.pendingRequestId != 0L) {
-            if (session.deferredFailures.size() < 16) {
-                session.deferredFailures.addLast(new DeferredFailure(request, movementType));
+            if (session.deferredFailure == null
+                    && session.requestAdmission.reserveSignedFailure()) {
+                session.deferredFailure = new DeferredFailure(request, movementType);
             }
             return;
         }
-        if (nowNanos < session.nextRequestAtNanos) {
+        RequestAdmissionState.Decision admission = session.requestAdmission.decide(nowNanos);
+        if (admission == RequestAdmissionState.Decision.DROP) {
+            return;
+        }
+        if (admission == RequestAdmissionState.Decision.REJECT_WITH_SIGNED_FAILURE) {
             sendResult(player, session, movementType, request, BridgeProtocol.ResultStatus.FAILED, nowMillis);
             return;
         }
-        session.nextRequestAtNanos = nowNanos + MINIMUM_REQUEST_INTERVAL_NANOS;
 
         CmiSpeedAccess.SupportState support = CmiSpeedAccess.supportState(getServer().getPluginManager());
         if (!support.supported()) {
@@ -266,17 +274,18 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
     }
 
     private void flushDeferredFailures(Player player, Session session) {
-        while (!session.deferredFailures.isEmpty()
-                && sessions.get(player.getUniqueId()) == session) {
-            DeferredFailure deferred = session.deferredFailures.removeFirst();
-            sendResult(
-                    player,
-                    session,
-                    deferred.movementType(),
-                    deferred.request(),
-                    BridgeProtocol.ResultStatus.FAILED,
-                    System.currentTimeMillis());
+        DeferredFailure deferred = session.deferredFailure;
+        session.deferredFailure = null;
+        if (deferred == null || sessions.get(player.getUniqueId()) != session) {
+            return;
         }
+        sendResult(
+                player,
+                session,
+                deferred.movementType(),
+                deferred.request(),
+                BridgeProtocol.ResultStatus.FAILED,
+                System.currentTimeMillis());
     }
 
     private void heartbeat() {
@@ -291,6 +300,13 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
             sendSnapshot(player, session, nowMillis);
             return false;
         });
+        long nowNanos = System.nanoTime();
+        lastHelloNanos.entrySet().removeIf(entry ->
+                !sessions.containsKey(entry.getKey())
+                        && nowNanos - entry.getValue() >= MINIMUM_HELLO_INTERVAL_NANOS);
+        requestRateWindows.entrySet().removeIf(entry ->
+                !sessions.containsKey(entry.getKey())
+                        && entry.getValue().isExpired(nowNanos));
     }
 
     private void sendSnapshot(Player player, Session session, long nowMillis) {
@@ -431,15 +447,19 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
     private static final class Session {
         private final long sessionId;
         private final byte[] helloNonce;
-        private long lastRequestId;
+        private final RequestAdmissionState requestAdmission;
         private long pendingRequestId;
-        private long nextRequestAtNanos;
         private long lastSignedSequence;
-        private final ArrayDeque<DeferredFailure> deferredFailures = new ArrayDeque<>();
+        private DeferredFailure deferredFailure;
 
-        private Session(long sessionId, byte[] helloNonce) {
+        private Session(
+                long sessionId,
+                byte[] helloNonce,
+                RequestAdmissionState.RateWindow requestRateWindow
+        ) {
             this.sessionId = sessionId;
             this.helloNonce = helloNonce.clone();
+            this.requestAdmission = new RequestAdmissionState(requestRateWindow);
         }
 
         private long nextSignedSequence() {

@@ -72,7 +72,7 @@ Enter `1moreblock.com:25947` in that client's server list. The task applies `bri
 - CMI absent, disabled, or not in the `9.8.9.x` line: signed capabilities and preset masks are zero.
 - Missing bridge, CMI command, or CMI range permission: unavailable presets are omitted and requests are denied.
 - Malformed, oversized, wrong-version, replayed, non-monotonic, expired, or wrong-session client messages: no command is dispatched.
-- Rate-limited/busy requests, command rejection, exceptions, or a failed one-tick readback: signed `FAILED`, never `APPLIED`. A preflight value that is already authoritative returns `ALREADY_ACTIVE` without dispatching CMI.
+- The first request inside an active per-player rate-limit window returns signed `FAILED`; further increasing requests in that window are consumed and silently dropped before signing. Session renewal and reconnect do not reset an active window. While a command confirmation is pending, at most the first busy request receives a deferred signed `FAILED`; further busy requests are dropped. Command rejection, exceptions, or a failed one-tick readback return signed `FAILED`, never `APPLIED`. A preflight value that is already authoritative returns `ALREADY_ACTIVE` without dispatching CMI.
 - Quit or plugin disable: all related session authority is discarded.
 
 ## Wire protocol version 1
