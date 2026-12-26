@@ -2,11 +2,13 @@ package dev.mrfdev.locatorhud.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.mrfdev.locatorhud.cmi.CmiSpeedProtocol;
+import dev.mrfdev.locatorhud.cmi.CmiSpeedSession;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
@@ -23,12 +25,12 @@ final class BridgeProtocolCompatibilityTest {
         byte[] helloBytes = CmiSpeedProtocol.encode(new CmiSpeedProtocol.Hello(
                 CmiSpeedProtocol.VERSION,
                 nonce,
-                "1.55.0-test"));
+                "1.58.0-test"));
         BridgeProtocol.Hello hello = assertInstanceOf(
                 BridgeProtocol.Hello.class,
                 BridgeProtocol.decodeIncoming(helloBytes));
         assertArrayEquals(nonce, hello.nonce());
-        assertEquals("1.55.0-test", hello.clientVersion());
+        assertEquals("1.58.0-test", hello.clientVersion());
 
         byte[] requestBytes = CmiSpeedProtocol.encode(new CmiSpeedProtocol.Request(
                 CmiSpeedProtocol.VERSION,
@@ -97,6 +99,34 @@ final class BridgeProtocolCompatibilityTest {
         assertEquals(7L, result.requestId());
         assertEquals(5.0D, result.currentMultiplier());
         assertTrue(verify(result, keyPair));
+    }
+
+    @Test
+    void clientVerifiesZeroCapabilityAndRejectsAnOlderGrantAfterRevocation() throws Exception {
+        KeyPair keys = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        CmiSpeedSession client = new CmiSpeedSession(
+                "1moreblock.com", PLAYER_ID, 1, keys.getPublic().getEncoded());
+        byte[] request = client.beginHello(filled(BridgeProtocol.NONCE_BYTES, (byte) 7), "1.58.0");
+        BridgeProtocol.Hello hello = assertInstanceOf(BridgeProtocol.Hello.class, BridgeProtocol.decodeIncoming(request));
+        long expiry = System.currentTimeMillis() + 15_000L;
+        BridgeProtocol.Identity granted = new BridgeProtocol.Identity(
+                1, hello.nonce(), 42L, PLAYER_ID, "1mb-test",
+                BridgeProtocol.CAPABILITY_READ | BridgeProtocol.CAPABILITY_SET);
+        BridgeProtocol.Identity revoked = new BridgeProtocol.Identity(1, hello.nonce(), 42L, PLAYER_ID, "1mb-test", 0);
+        byte[] active = BridgeProtocol.encodeSnapshot(
+                new BridgeProtocol.SnapshotFields(granted, 1L, 7, 7, BridgeProtocol.MovementType.WALK, 1.0D, expiry),
+                keys.getPrivate());
+        assertTrue(client.acceptSnapshot(active));
+        assertTrue(client.hasAuthority());
+
+        byte[] unavailable = BridgeProtocol.encodeSnapshot(
+                new BridgeProtocol.SnapshotFields(revoked, 2L, 0, 0, BridgeProtocol.MovementType.WALK, 0.0D, expiry),
+                keys.getPrivate());
+        assertTrue(client.acceptSnapshot(unavailable));
+        assertEquals(CmiSpeedSession.State.UNAVAILABLE, client.state());
+        assertFalse(client.hasAuthority());
+        assertFalse(client.acceptSnapshot(active));
+        assertFalse(client.hasAuthority());
     }
 
     @Test

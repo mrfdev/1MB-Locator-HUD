@@ -30,10 +30,13 @@ dependencies {
 sourceSets {
     test {
         java {
-            // Compile the public client codec into tests only, so wire drift fails this nested build.
+            // Exercise the real client codec and signed session in tests only.
             srcDir '../src/main/java'
             include 'dev/mrfdev/locatorhud/bridge/**'
             include 'dev/mrfdev/locatorhud/cmi/CmiSpeedProtocol.java'
+            include 'dev/mrfdev/locatorhud/cmi/CmiSpeedSession.java'
+            include 'dev/mrfdev/locatorhud/cmi/Ed25519SnapshotVerifier.java'
+            include 'dev/mrfdev/locatorhud/cmi/OriginalServerGate.java'
         }
     }
 }
@@ -120,7 +123,7 @@ tasks.register('verifyBridgeJar') {
                 .getText(StandardCharsets.UTF_8.name())
             if (!pluginMetadata.contains('name: LocatorHudCmiSpeedBridge')
                 || !pluginMetadata.contains("version: '${resourceBridgeVersion}'")
-                || !pluginMetadata.contains("api-version: '26.2'")) {
+                || !pluginMetadata.contains("api-version: '26.4.1'")) {
                 throw new GradleException('Bridge JAR has unexpected plugin identity or version')
             }
         }

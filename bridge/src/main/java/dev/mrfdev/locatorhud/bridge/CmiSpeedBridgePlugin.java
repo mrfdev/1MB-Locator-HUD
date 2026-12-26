@@ -12,6 +12,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerUnregisterChannelEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.plugin.messaging.Messenger;
@@ -98,8 +99,16 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
     }
 
     @EventHandler
+    public void onChannelUnregister(PlayerUnregisterChannelEvent event) {
+        if (BridgeProtocol.CHANNEL.equals(event.getChannel())) {
+            sessions.remove(event.getPlayer().getUniqueId());
+        }
+    }
+
+    @EventHandler
     public void onPluginDisable(PluginDisableEvent event) {
-        if ("CMI".equals(event.getPlugin().getName())) {
+        String name = event.getPlugin().getName();
+        if (CmiSpeedAccess.CMI_PLUGIN_NAME.equals(name) || CmiSpeedAccess.CMILIB_PLUGIN_NAME.equals(name)) {
             sendRevocations();
             sessions.clear();
         }
@@ -148,7 +157,8 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
     }
 
     private void handleSpeedRequest(Player player, BridgeProtocol.SpeedRequest request) {
-        Session session = sessions.get(player.getUniqueId());
+        UUID playerId = player.getUniqueId();
+        Session session = sessions.get(playerId);
         long nowMillis = System.currentTimeMillis();
         if (session == null
                 || session.sessionId != request.sessionId()) {
@@ -158,14 +168,11 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
             return;
         }
 
-        BridgeProtocol.MovementType movementType = player.isFlying()
-                ? BridgeProtocol.MovementType.FLY
-                : BridgeProtocol.MovementType.WALK;
         long nowNanos = System.nanoTime();
         if (session.pendingRequestId != 0L) {
             if (session.deferredFailure == null
                     && session.requestAdmission.reserveSignedFailure()) {
-                session.deferredFailure = new DeferredFailure(request, movementType);
+                session.deferredFailure = request;
             }
             return;
         }
@@ -173,37 +180,37 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
         if (admission == RequestAdmissionState.Decision.DROP) {
             return;
         }
+        CmiSpeedAccess.AccessSnapshot access = liveAccess(player);
         if (admission == RequestAdmissionState.Decision.REJECT_WITH_SIGNED_FAILURE) {
-            sendResult(player, session, movementType, request, BridgeProtocol.ResultStatus.FAILED, nowMillis);
+            sendResult(player, session, access, request, BridgeProtocol.ResultStatus.FAILED, nowMillis);
             return;
         }
 
-        CmiSpeedAccess.SupportState support = CmiSpeedAccess.supportState(getServer().getPluginManager());
-        if (!support.supported()) {
-            sendResult(player, session, movementType, request, BridgeProtocol.ResultStatus.UNAVAILABLE, nowMillis);
+        if (!access.support().supported()) {
+            sendResult(player, session, access, request, BridgeProtocol.ResultStatus.UNAVAILABLE, nowMillis);
             return;
         }
-        if (!CmiSpeedAccess.mayApply(
-                player,
-                getServer().getPluginManager(),
-                movementType,
-                request.preset())) {
-            sendResult(player, session, movementType, request, BridgeProtocol.ResultStatus.DENIED, nowMillis);
+        if (!access.mayApply(session.lastGrant, request.preset(), nowMillis)) {
+            BridgeProtocol.ResultStatus status = session.lastGrant != null
+                    && session.lastGrant.movementType() != access.movementType()
+                    ? BridgeProtocol.ResultStatus.FAILED
+                    : BridgeProtocol.ResultStatus.DENIED;
+            sendResult(player, session, access, request, status, nowMillis);
             return;
         }
 
-        double observed = CmiSpeedAccess.observedMultiplier(player, movementType);
-        if (CmiSpeedAccess.approximately(observed, request.preset().multiplier())) {
+        if (access.matches(request.preset())) {
             sendResult(
                     player,
                     session,
-                    movementType,
+                    access,
                     request,
                     BridgeProtocol.ResultStatus.ALREADY_ACTIVE,
                     nowMillis);
             return;
         }
 
+        BridgeProtocol.MovementType movementType = access.movementType();
         String command = "cmi " + movementType.command() + ' ' + request.preset().commandValue();
         if (player.hasPermission("cmi.command.silent")) {
             command += " -s";
@@ -218,20 +225,13 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
                     "CMI speed dispatch threw for player UUID " + player.getUniqueId()
                             + "; success was not acknowledged.",
                     exception);
-            sendResult(
-                    player,
-                    session,
-                    movementType,
-                    request,
-                    BridgeProtocol.ResultStatus.FAILED,
-                    System.currentTimeMillis());
-            return;
+            accepted = false;
         }
         if (!accepted) {
             sendResult(
                     player,
                     session,
-                    movementType,
+                    liveAccess(player),
                     request,
                     BridgeProtocol.ResultStatus.FAILED,
                     System.currentTimeMillis());
@@ -241,7 +241,7 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
         session.pendingRequestId = request.requestId();
         getServer().getScheduler().runTask(
                 this,
-                () -> confirmResult(player.getUniqueId(), session, movementType, request));
+                () -> confirmResult(playerId, session, movementType, request));
     }
 
     private void confirmResult(
@@ -263,18 +263,16 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
             return;
         }
 
-        double observed = CmiSpeedAccess.observedMultiplier(player, movementType);
-        BridgeProtocol.ResultStatus status = CmiSpeedAccess.approximately(
-                observed,
-                request.preset().multiplier())
-                ? BridgeProtocol.ResultStatus.APPLIED
-                : BridgeProtocol.ResultStatus.FAILED;
-        sendResult(player, currentSession, movementType, request, status, nowMillis);
+        CmiSpeedAccess.AccessSnapshot access = liveAccess(player);
+        BridgeProtocol.ResultStatus status = currentSession.lastGrant.expiresAtEpochMillis() <= nowMillis
+                ? BridgeProtocol.ResultStatus.FAILED
+                : access.confirmationStatus(movementType, request.preset());
+        sendResult(player, currentSession, access, request, status, nowMillis);
         flushDeferredFailures(player, currentSession);
     }
 
     private void flushDeferredFailures(Player player, Session session) {
-        DeferredFailure deferred = session.deferredFailure;
+        BridgeProtocol.SpeedRequest deferred = session.deferredFailure;
         session.deferredFailure = null;
         if (deferred == null || sessions.get(player.getUniqueId()) != session) {
             return;
@@ -282,8 +280,8 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
         sendResult(
                 player,
                 session,
-                deferred.movementType(),
-                deferred.request(),
+                liveAccess(player),
+                deferred,
                 BridgeProtocol.ResultStatus.FAILED,
                 System.currentTimeMillis());
     }
@@ -297,7 +295,9 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
             if (player == null || !player.isOnline()) {
                 return true;
             }
-            sendSnapshot(player, session, nowMillis);
+            if (session.pendingRequestId == 0L) {
+                sendSnapshot(player, session, nowMillis);
+            }
             return false;
         });
         long nowNanos = System.nanoTime();
@@ -309,12 +309,13 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
                         && entry.getValue().isExpired(nowNanos));
     }
 
+    private CmiSpeedAccess.AccessSnapshot liveAccess(Player player) {
+        return CmiSpeedAccess.evaluate(player, CmiSpeedAccess.supportState(getServer().getPluginManager()));
+    }
+
     private void sendSnapshot(Player player, Session session, long nowMillis) {
-        BridgeProtocol.MovementType movementType = player.isFlying()
-                ? BridgeProtocol.MovementType.FLY
-                : BridgeProtocol.MovementType.WALK;
-        BridgeProtocol.SnapshotFields snapshot = createSnapshot(player, session, movementType, nowMillis);
-        send(player, BridgeProtocol.encodeSnapshot(snapshot, privateKey));
+        BridgeProtocol.SnapshotFields snapshot = createSnapshot(player, session, liveAccess(player), nowMillis);
+        session.lastGrant = send(player, BridgeProtocol.encodeSnapshot(snapshot, privateKey)) ? snapshot : null;
     }
 
     private void sendRevocations() {
@@ -328,24 +329,9 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
             if (player == null || !player.isOnline()) {
                 continue;
             }
-            BridgeProtocol.MovementType movementType = player.isFlying()
-                    ? BridgeProtocol.MovementType.FLY
-                    : BridgeProtocol.MovementType.WALK;
-            BridgeProtocol.Identity identity = new BridgeProtocol.Identity(
-                    keyId,
-                    session.helloNonce,
-                    session.sessionId,
-                    player.getUniqueId(),
-                    serverId,
-                    0);
-            BridgeProtocol.SnapshotFields unavailable = new BridgeProtocol.SnapshotFields(
-                    identity,
-                    session.nextSignedSequence(),
-                    0,
-                    0,
-                    movementType,
-                    CmiSpeedAccess.observedMultiplier(player, movementType),
-                    nowMillis + MESSAGE_VALIDITY_MILLIS);
+            CmiSpeedAccess.AccessSnapshot revoked = CmiSpeedAccess.evaluate(
+                    player, new CmiSpeedAccess.SupportState(false, "revoked"));
+            BridgeProtocol.SnapshotFields unavailable = createSnapshot(player, session, revoked, nowMillis);
             send(player, BridgeProtocol.encodeSnapshot(unavailable, privateKey));
         }
     }
@@ -353,35 +339,34 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
     private void sendResult(
             Player player,
             Session session,
-            BridgeProtocol.MovementType movementType,
+            CmiSpeedAccess.AccessSnapshot access,
             BridgeProtocol.SpeedRequest request,
             BridgeProtocol.ResultStatus status,
             long nowMillis
     ) {
-        BridgeProtocol.SnapshotFields snapshot = createSnapshot(player, session, movementType, nowMillis);
+        BridgeProtocol.SnapshotFields snapshot = createSnapshot(player, session, access, nowMillis);
         BridgeProtocol.ResultFields result = new BridgeProtocol.ResultFields(
                 snapshot.identity(),
                 snapshot.sequence(),
                 request.requestId(),
                 status,
-                movementType,
+                snapshot.movementType(),
                 snapshot.currentMultiplier(),
                 snapshot.walkPresetMask(),
                 snapshot.flyPresetMask(),
                 snapshot.expiresAtEpochMillis());
-        send(player, BridgeProtocol.encodeResult(result, privateKey));
+        boolean sent = send(player, BridgeProtocol.encodeResult(result, privateKey));
+        boolean retainsGrant = status == BridgeProtocol.ResultStatus.APPLIED
+                || status == BridgeProtocol.ResultStatus.ALREADY_ACTIVE;
+        session.lastGrant = sent && retainsGrant ? snapshot : null;
     }
 
     private BridgeProtocol.SnapshotFields createSnapshot(
             Player player,
             Session session,
-            BridgeProtocol.MovementType movementType,
+            CmiSpeedAccess.AccessSnapshot access,
             long nowMillis
     ) {
-        CmiSpeedAccess.AccessSnapshot access = CmiSpeedAccess.evaluate(
-                player,
-                getServer().getPluginManager(),
-                movementType);
         long messageExpiry = nowMillis + MESSAGE_VALIDITY_MILLIS;
         BridgeProtocol.Identity identity = new BridgeProtocol.Identity(
                 keyId,
@@ -395,22 +380,24 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
                 session.nextSignedSequence(),
                 access.walkPresetMask(),
                 access.flyPresetMask(),
-                movementType,
+                access.movementType(),
                 access.observedMultiplier(),
                 messageExpiry);
     }
 
-    private void send(Player player, byte[] message) {
+    private boolean send(Player player, byte[] message) {
         if (!player.getListeningPluginChannels().contains(BridgeProtocol.CHANNEL)) {
-            return;
+            return false;
         }
         try {
             player.sendPluginMessage(this, BridgeProtocol.CHANNEL, message);
+            return true;
         } catch (IllegalArgumentException exception) {
             getLogger().log(
                     Level.FINE,
                     "A bounded bridge response could not be sent for player UUID " + player.getUniqueId(),
                     exception);
+            return false;
         }
     }
 
@@ -450,7 +437,8 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
         private final RequestAdmissionState requestAdmission;
         private long pendingRequestId;
         private long lastSignedSequence;
-        private DeferredFailure deferredFailure;
+        private BridgeProtocol.SnapshotFields lastGrant;
+        private BridgeProtocol.SpeedRequest deferredFailure;
 
         private Session(
                 long sessionId,
@@ -468,11 +456,5 @@ public final class CmiSpeedBridgePlugin extends JavaPlugin implements PluginMess
             }
             return ++lastSignedSequence;
         }
-    }
-
-    private record DeferredFailure(
-            BridgeProtocol.SpeedRequest request,
-            BridgeProtocol.MovementType movementType
-    ) {
     }
 }

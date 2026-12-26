@@ -368,8 +368,8 @@ final class BridgeProtocol {
             return command;
         }
 
-        double paperScale() {
-            return paperScale;
+        double toMultiplier(float paperSpeed) {
+            return paperSpeed * paperScale;
         }
 
         String commandPermission() {

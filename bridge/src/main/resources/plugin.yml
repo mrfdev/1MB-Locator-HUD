@@ -4,7 +4,7 @@ main: dev.mrfdev.locatorhud.bridge.CmiSpeedBridgePlugin
 description: Signed, fail-closed CMI speed capability bridge for 1MB Locator HUD.
 author: mrfloris
 website: https://github.com/mrfdev/1MB-Locator-HUD
-api-version: '26.2'
+api-version: '26.4.1'
 softdepend: [CMI]
 permissions:
   locatorhud.cmi-speed.use:

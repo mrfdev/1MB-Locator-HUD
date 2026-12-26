@@ -12,7 +12,8 @@
 - Target Minecraft 26.4.1, Java 25, Fabric Loader 0.20.1, and Fabric API 0.170.1+26.4.1 until an explicit upgrade is requested.
 - Mod Menu is an optional compile/runtime integration and must not become a hard dependency.
 - Prefer supported Fabric and Minecraft client APIs over mixins, reflection, or internals.
-- Build the optional bridge against Paper 26.2 build 112 and support only verified CMI 9.8.9.x behavior until an explicit upgrade review is requested.
+- Target only Paper 26.4.1 beta build 90 for the optional bridge. Pin `io.papermc.paper:paper-api:26.4.1.build.90-beta` and its checksums in the bridge build. Keep `api-version: '26.4.1'` in the plugin descriptor.
+- Support exactly CMI 9.8.12.3 and require both CMI and CMILib to be enabled. CMILib 1.6.1.6 is the verified runtime dependency. Keep these targets until an explicit upgrade review is requested.
 
 ## Development
 
@@ -21,12 +22,14 @@
 - Keep configuration backward compatible: new primitive switches need safe initializers, and new enum fields need validation fallbacks.
 - Do not add telemetry, remote HTTP/socket calls, server-only data assumptions, or undiscovered-world information. The only custom client/server exchange allowed is the bounded `locatorhud:cmi_speed` plugin-message protocol documented by ADR 0001.
 - Keep bridge signing private keys outside source control, build outputs, plugin directories, and test-instance copies. The Fabric client may contain only pinned public verification material.
-- Revalidate bridge identity, session, player UUID, strictly increasing signed message sequence, CMI availability, permissions, preset range, movement type, and authoritative Paper speed at their respective action boundaries. Missing, malformed, stale, replayed, rolled-back, denied, or unacknowledged state must fail closed.
+- Preserve the version 1 bridge protocol, pinned identity, player UUID binding, strictly increasing signed sequences and request IDs, and per-player rate limits. Clear sessions on quit, channel unregistration or disable of the bridge, CMI or CMILib.
+- Before dispatch, require an unexpired signed grant for the current movement type and preset. Recheck dependencies, permissions, exact numeric ranges and movement at dispatch and on the next tick. Report `APPLIED` only after a matching Paper speed readback. Missing, malformed, stale, replayed, rolled-back, denied or unacknowledged state must fail closed.
 - Treat Minecraft's supported server-provided reduced-debug state as authoritative: suppress coordinate rows, the coordinate lens, coordinate copying, and target sampling/display while it is active. Do not add a client-side bypass without an explicit, reviewed change to this policy.
 - Use `./scripts/gradle-oracle.sh clean build` before handing off a release JAR.
 - Keep `README.md`, `CHANGELOG.md`, `gradle.properties`, and Fabric metadata versions aligned.
 - Confirm the packaged JAR contains `fabric.mod.json` and `assets/locatorhud/icon.png`.
-- Build and inspect the bridge separately with `./scripts/gradle-oracle.sh -p bridge clean build`; never make proprietary CMI or CMILib JARs build dependencies.
+- Build and inspect the bridge separately with `./scripts/gradle-oracle.sh -p bridge clean build`. Keep proprietary CMI and CMILib JARs outside the repository and never use them as build dependencies.
+- For bridge upgrades, verify dependency checksums with an empty Gradle cache and run the [isolated Paper checks](bridge/README.md#clean-test-instance-setup) on Oracle 27. Test startup, shutdown, signed walk and fly results, denials and revocation without changing the Fabric client's trust settings.
 
 ## Release identity
 

@@ -52,7 +52,7 @@ Beta 6 includes the FPS and settings layout options from the [26.3 development c
 4. Optionally add [Mod Menu](https://modrinth.com/mod/modmenu/version/22.0.0-rc.3) to open settings from **Mods → 1MB Locator HUD → Configure**. You can also bind **Open Locator HUD settings** under **Controls → Key Binds**.
 5. Launch the 26.4.1 Fabric profile and test in a new world. To roll back a shared directory, quit Minecraft, move the new JARs aside and restore the old mod set, including its Fabric API. Open pre-upgrade world copies with the older profile.
 
-The separate Paper bridge remains on Paper 26.2. This client port does not establish bridge compatibility with newer Paper versions.
+Only server operators install the [optional CMI speed bridge](bridge/README.md). It targets Paper 26.4.1 and works with the existing Beta 6 client.
 
 ## Installing Snapshot Public Beta 5 (Minecraft 26.2)
 
@@ -106,9 +106,9 @@ The top-level **Accessibility** switch defaults to `OFF`. Turning it on exposes 
 
 The Details setting named **CMI** defaults to `OFF`. When enabled, Locator HUD considers the capability only for the exact original multiplayer entry `1moreblock.com` (optionally with a port). Before any controls appear, the server must advertise the dedicated channel and return a fresh Ed25519-signed session bound to this connection, the current player UUID, a strictly increasing message sequence, live permissions, supported presets, movement type, and a short expiry. A hostname, resolved address, MOTD, brand, command tree, chat message, or channel name is never enough by itself.
 
-The row identifies the signed `WALK` or `FLY` state and includes only the currently permitted `1×`, `2.5×`, and `5×` values. Open Chat to click a preset; ordinary gameplay clicks are never captured. The bridge rechecks CMI and the player's permissions at action time, dispatches the movement-specific command as that player, and reports the Paper walk/fly value after the command has taken effect. The client never changes or guesses the value optimistically.
+The row shows the signed `WALK` or `FLY` state and only the permitted `1×`, `2.5×`, and `5×` presets. Open Chat to click a preset. Before running the command as the player, the bridge checks that the signed preset and movement type still match the player's permissions and current movement. On the next tick it checks permissions and movement again and confirms the change only if Paper reports the requested speed.
 
-Missing CMI, a missing bridge permission, unsupported CMI, a bad signature, malformed, replayed, or rolled-back data, a channel unregister, a disconnect or transfer, an expired heartbeat, denial, or failed readback removes the capability. A newer signed permission snapshot is required before a denied or failed session can expose controls again. Connecting through any other saved address does not register the receiver at all. The rest of Locator HUD continues to work normally.
+The controls disappear if CMI or CMILib becomes unavailable, the CMI version is unsupported, or the player loses bridge access. Invalid signatures, malformed or replayed messages, sequence rollback, an expired heartbeat, channel unregistration, disconnects and transfers also clear access. After a denial or failed speed check, the controls stay hidden until a newer signed snapshot grants access again. The rest of Locator HUD continues to work normally.
 
 ### Server-restricted debug information
 
@@ -211,13 +211,15 @@ build/libs/1MB-Locator-HUD-1.58.0.jar.sha256
 
 The clean build runs the unit-test suite, treats Java source warnings as errors, rejects server APIs, unaudited networking outside the narrowly allowlisted CMI client boundary, telemetry, custom command registration, and location logging, and verifies the runtime JAR's client-only metadata, dependency floors, icon, and translations. The Gradle distribution and resolved build dependencies are checksum-verified.
 
-Build the separately deployed Paper bridge with:
+To build the optional Paper bridge separately, run the following command from the project root.
 
 ```sh
 ./scripts/gradle-oracle.sh -p bridge clean build
 ```
 
-Its JAR is written under `bridge/build/libs/`. It compiles only against Paper API; CMI 9.8.9.8 and CMILib 1.5.9.9 are separately licensed runtime inputs and are not downloaded, bundled, or published by this project. The nested build has its own strict dependency checksums and verifies that the runtime JAR contains only bridge classes and required metadata. See [the bridge deployment guide](bridge/README.md).
+The build writes `bridge/build/libs/1MB-Locator-HUD-CMI-Speed-Bridge-1.58.0.jar`. It compiles against Paper API `26.4.1.build.90-beta`, verifies dependency checksums and checks that the JAR contains only bridge classes and required metadata.
+
+The bridge was tested on Paper 26.4.1 beta build 90 with CMI 9.8.12.3 and CMILib 1.6.1.6. Server operators supply both licensed plugins separately. See the [bridge deployment guide](bridge/README.md) for checksums, signing key setup, permissions and verification results.
 
 To run only the full unit-test suite:
 
@@ -260,7 +262,7 @@ The regular GitHub Actions workflow compiles on Oracle 25 and runs the tests and
 - `src/test/java`: unit tests for formatting, display modes, exhaustive row-plan matrices, geometry and drag-placement boundaries, responsive screen policy, visibility rules, sampling cadence, theme classification and blending, presets and Saved setup, discrete slider behavior, save debounce/retry transitions, configuration migration and recovery, plus deterministic long-run state churn.
 - `src/test/resources`: versioned legacy-configuration fixtures used by migration tests.
 - `src/gametest`: an isolated Fabric client-test mod used for production startup, focused configuration-screen smoke tests, and the opt-in UI soak; it is not packaged in the release JAR.
-- `bridge`: a separate Paper 26.2 CMI speed bridge project and deployment guide; its artifact is never embedded in the Fabric JAR.
+- [`bridge/`](bridge/README.md) contains the separately built Paper 26.4.1 CMI speed bridge and its deployment guide.
 - `.github/workflows/ci.yml`: the pinned Java 25 build, policy, packaging, checksum, and production-client checks.
 - `.github/workflows/release.yml`: the tag-bound build, smoke-test, GitHub/Sigstore attestation, and guarded GitHub release publisher.
 

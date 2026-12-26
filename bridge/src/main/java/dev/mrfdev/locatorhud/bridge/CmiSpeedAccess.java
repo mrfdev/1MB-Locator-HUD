@@ -1,7 +1,6 @@
 package dev.mrfdev.locatorhud.bridge;
 
 import java.util.Locale;
-import java.util.regex.Pattern;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.plugin.Plugin;
@@ -10,8 +9,8 @@ import org.bukkit.plugin.PluginManager;
 final class CmiSpeedAccess {
     static final String BRIDGE_PERMISSION = "locatorhud.cmi-speed.use";
 
-    private static final String CMI_PLUGIN_NAME = "CMI";
-    private static final Pattern SUPPORTED_CMI_VERSION = Pattern.compile("^9\\.8\\.9\\.[0-9]+$");
+    static final String CMI_PLUGIN_NAME = "CMI";
+    static final String CMILIB_PLUGIN_NAME = "CMILib";
     private static final double EPSILON = 0.0001D;
 
     private CmiSpeedAccess() {
@@ -25,20 +24,21 @@ final class CmiSpeedAccess {
         if (!cmi.isEnabled()) {
             return new SupportState(false, "disabled");
         }
+        if (!pluginManager.isPluginEnabled(CMILIB_PLUGIN_NAME)) {
+            return new SupportState(false, "cmilib-unavailable");
+        }
 
         String version = cmi.getPluginMeta().getVersion().trim();
-        if (!SUPPORTED_CMI_VERSION.matcher(version).matches()) {
+        if (!CmiSpeedPolicy.isSupportedVersion(version)) {
             return new SupportState(false, "unsupported-version:" + sanitizeVersion(version));
         }
         return new SupportState(true, "supported:" + sanitizeVersion(version));
     }
 
-    static AccessSnapshot evaluate(
-            Player player,
-            PluginManager pluginManager,
-            BridgeProtocol.MovementType movementType
-    ) {
-        SupportState support = supportState(pluginManager);
+    static AccessSnapshot evaluate(Player player, SupportState support) {
+        BridgeProtocol.MovementType movementType = player.isFlying()
+                ? BridgeProtocol.MovementType.FLY
+                : BridgeProtocol.MovementType.WALK;
         int walkPresets = 0;
         int flyPresets = 0;
         if (support.supported() && player.hasPermission(BRIDGE_PERMISSION)) {
@@ -58,61 +58,24 @@ final class CmiSpeedAccess {
                 observedMultiplier(player, movementType));
     }
 
-    static boolean mayApply(
-            Player player,
-            PluginManager pluginManager,
-            BridgeProtocol.MovementType movementType,
-            BridgeProtocol.Preset preset
-    ) {
-        return supportState(pluginManager).supported()
-                && player.hasPermission(BRIDGE_PERMISSION)
-                && hasCommandAccess(player, movementType)
-                && isRangeAllowed(player, movementType, preset.multiplier());
-    }
-
-    static double observedMultiplier(Player player, BridgeProtocol.MovementType movementType) {
+    private static double observedMultiplier(Player player, BridgeProtocol.MovementType movementType) {
         float paperSpeed = movementType == BridgeProtocol.MovementType.FLY
                 ? player.getFlySpeed()
                 : player.getWalkSpeed();
-        return paperSpeed * movementType.paperScale();
-    }
-
-    static boolean approximately(double left, double right) {
-        return Math.abs(left - right) <= EPSILON;
+        return movementType.toMultiplier(paperSpeed);
     }
 
     private static int presetMask(Player player, BridgeProtocol.MovementType movementType) {
-        if (!hasCommandAccess(player, movementType)) {
+        if (!player.hasPermission(movementType.commandPermission())) {
             return 0;
-        }
-        int result = 0;
-        for (BridgeProtocol.Preset preset : BridgeProtocol.Preset.values()) {
-            if (isRangeAllowed(player, movementType, preset.multiplier())) {
-                result |= preset.maskBit();
-            }
-        }
-        return result;
-    }
-
-    private static boolean hasCommandAccess(Player player, BridgeProtocol.MovementType movementType) {
-        return player.hasPermission(movementType.commandPermission());
-    }
-
-    private static boolean isRangeAllowed(
-            Player player,
-            BridgeProtocol.MovementType movementType,
-            double requested
-    ) {
-        if (requested <= 1.0D + EPSILON) {
-            return true;
         }
 
         String prefix = movementType.rangePermissionPrefix();
         if (player.hasPermission(prefix + "*")) {
-            return true;
+            return BridgeProtocol.PRESET_ONE_X | BridgeProtocol.PRESET_TWO_POINT_FIVE_X | BridgeProtocol.PRESET_FIVE_X;
         }
 
-        double maximum = 1.0D;
+        int mask = BridgeProtocol.PRESET_ONE_X;
         for (PermissionAttachmentInfo permission : player.getEffectivePermissions()) {
             if (!permission.getValue()) {
                 continue;
@@ -121,14 +84,9 @@ final class CmiSpeedAccess {
             if (!node.startsWith(prefix)) {
                 continue;
             }
-            String suffix = node.substring(prefix.length());
-            try {
-                maximum = Math.max(maximum, Double.parseDouble(suffix));
-            } catch (NumberFormatException ignored) {
-                // CMI itself ignores non-numeric range suffixes other than its wildcard.
-            }
+            mask |= CmiSpeedPolicy.presetMaskForRange(node.substring(prefix.length()));
         }
-        return maximum + EPSILON >= requested;
+        return mask;
     }
 
     private static String sanitizeVersion(String version) {
@@ -147,5 +105,54 @@ final class CmiSpeedAccess {
             BridgeProtocol.MovementType movementType,
             double observedMultiplier
     ) {
+        AccessSnapshot {
+            // Paper allows reverse speeds. Protocol v1 cannot express them or a non-finite readback.
+            if (!Double.isFinite(observedMultiplier) || observedMultiplier < 0.0D
+                    || observedMultiplier > movementType.toMultiplier(1.0F)) {
+                support = new SupportState(false, "invalid-paper-speed");
+                capabilityMask = 0;
+                walkPresetMask = 0;
+                flyPresetMask = 0;
+                observedMultiplier = 0.0D;
+            }
+        }
+
+        boolean mayApply(BridgeProtocol.SnapshotFields grant, BridgeProtocol.Preset preset, long nowMillis) {
+            // Version 1 requests carry a preset but no movement type. Never retarget a stale click.
+            if (grant == null || grant.expiresAtEpochMillis() <= nowMillis || grant.movementType() != movementType) {
+                return false;
+            }
+            int granted = movementType == BridgeProtocol.MovementType.FLY
+                    ? grant.flyPresetMask()
+                    : grant.walkPresetMask();
+            return (granted & preset.maskBit()) != 0 && permits(preset);
+        }
+
+        private boolean permits(BridgeProtocol.Preset preset) {
+            int presets = movementType == BridgeProtocol.MovementType.FLY ? flyPresetMask : walkPresetMask;
+            return support.supported()
+                    && (capabilityMask & BridgeProtocol.CAPABILITY_SET) != 0
+                    && (presets & preset.maskBit()) != 0;
+        }
+
+        boolean matches(BridgeProtocol.Preset preset) {
+            return Math.abs(observedMultiplier - preset.multiplier()) <= EPSILON;
+        }
+
+        BridgeProtocol.ResultStatus confirmationStatus(
+                BridgeProtocol.MovementType requestedMovement,
+                BridgeProtocol.Preset preset
+        ) {
+            if (!support.supported()) {
+                return BridgeProtocol.ResultStatus.UNAVAILABLE;
+            }
+            if (movementType != requestedMovement) {
+                return BridgeProtocol.ResultStatus.FAILED;
+            }
+            if (!permits(preset)) {
+                return BridgeProtocol.ResultStatus.DENIED;
+            }
+            return matches(preset) ? BridgeProtocol.ResultStatus.APPLIED : BridgeProtocol.ResultStatus.FAILED;
+        }
     }
 }
