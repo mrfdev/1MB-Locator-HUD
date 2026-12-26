@@ -133,7 +133,15 @@ jobs:
         with:
           cache-provider: basic
 
+      - name: Install software graphics drivers for Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers
+
       - name: Run production client smoke test
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 'true'
+          SDL_VIDEO_DRIVER: x11
         run: ./scripts/gradle-oracle.sh ${{ matrix.task }} --warning-mode=fail --no-daemon
 
       - name: Upload client logs after failure
