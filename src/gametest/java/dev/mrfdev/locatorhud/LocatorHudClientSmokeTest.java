@@ -24,6 +24,8 @@ import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.Fluids;
 
 public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
     private static final String UI_SOAK_ITERATIONS_PROPERTY = "locatorhud.uiSoakIterations";
@@ -48,6 +50,10 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
         context.runOnClient(client -> {
             require(client != null, "Minecraft client was unavailable");
             verifyOptionValueTranslations();
+            verifyFluidTarget(Fluids.WATER, "water");
+            verifyFluidTarget(Fluids.LAVA, "lava");
+            require(!CrosshairTargetSampler.describeFluid(Fluids.EMPTY.defaultFluidState()).hasValue(),
+                "Empty fluid produced a target");
             Screen previousScreen = client.gui.screen();
             try {
                 KeyMapping settingsKey = KeyMapping.get("key.locatorhud.open_settings");
@@ -242,6 +248,16 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                 client.gui.setScreen(previousScreen);
             }
         });
+    }
+
+    private static void verifyFluidTarget(FlowingFluid fluid, String name) {
+        TargetDescriptor expected = new TargetDescriptor(
+            "minecraft:" + name, Component.translatable("block.minecraft." + name).getString()
+        );
+        require(expected.equals(CrosshairTargetSampler.describeFluid(fluid.getSource())),
+            "Incorrect source fluid label for " + name);
+        require(expected.equals(CrosshairTargetSampler.describeFluid(fluid.getFlowing(3))),
+            "Incorrect flowing fluid label for " + name);
     }
 
     private static void runUiSoak(Minecraft client, Screen parent, int iterations) {

@@ -66,7 +66,10 @@ final class CrosshairTargetSampler {
         if (position == null) {
             return TargetDescriptor.empty();
         }
-        FluidState state = level.getFluidState(position);
+        return describeFluid(level.getFluidState(position));
+    }
+
+    static TargetDescriptor describeFluid(FluidState state) {
         if (state.isEmpty()) {
             return TargetDescriptor.empty();
         }
@@ -101,9 +104,9 @@ final class CrosshairTargetSampler {
 
     private static String fluidFriendlyName(FluidState state, String fallback) {
         String translationKey;
-        if (state.getType().isSame(Fluids.WATER)) {
+        if (state.is(Fluids.WATER)) {
             translationKey = "block.minecraft.water";
-        } else if (state.getType().isSame(Fluids.LAVA)) {
+        } else if (state.is(Fluids.LAVA)) {
             translationKey = "block.minecraft.lava";
         } else {
             translationKey = state.typeHolder().unwrapKey()

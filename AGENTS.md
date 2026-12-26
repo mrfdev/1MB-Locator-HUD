@@ -9,7 +9,7 @@
 
 ## Compatibility
 
-- Target Minecraft 26.3, Java 25, Fabric Loader 0.19.5, and Fabric API 0.161.0+26.3 until an explicit upgrade is requested.
+- Target Minecraft 26.4.1, Java 25, Fabric Loader 0.20.1, and Fabric API 0.170.1+26.4.1 until an explicit upgrade is requested.
 - Mod Menu is an optional compile/runtime integration and must not become a hard dependency.
 - Prefer supported Fabric and Minecraft client APIs over mixins, reflection, or internals.
 - Build the optional bridge against Paper 26.2 build 112 and support only verified CMI 9.8.9.x behavior until an explicit upgrade review is requested.
@@ -23,10 +23,10 @@
 - Keep bridge signing private keys outside source control, build outputs, plugin directories, and test-instance copies. The Fabric client may contain only pinned public verification material.
 - Revalidate bridge identity, session, player UUID, strictly increasing signed message sequence, CMI availability, permissions, preset range, movement type, and authoritative Paper speed at their respective action boundaries. Missing, malformed, stale, replayed, rolled-back, denied, or unacknowledged state must fail closed.
 - Treat Minecraft's supported server-provided reduced-debug state as authoritative: suppress coordinate rows, the coordinate lens, coordinate copying, and target sampling/display while it is active. Do not add a client-side bypass without an explicit, reviewed change to this policy.
-- Use `./gradlew clean build` before handing off a release JAR.
+- Use `./scripts/gradle-oracle.sh clean build` before handing off a release JAR.
 - Keep `README.md`, `CHANGELOG.md`, `gradle.properties`, and Fabric metadata versions aligned.
 - Confirm the packaged JAR contains `fabric.mod.json` and `assets/locatorhud/icon.png`.
-- Build and inspect the bridge separately with `./gradlew -p bridge clean build`; never make proprietary CMI or CMILib JARs build dependencies.
+- Build and inspect the bridge separately with `./scripts/gradle-oracle.sh -p bridge clean build`; never make proprietary CMI or CMILib JARs build dependencies.
 
 ## Release identity
 

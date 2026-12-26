@@ -1,18 +1,18 @@
 # 1MB Locator HUD
 
-1MB Locator HUD is a client-only Fabric mod for Minecraft Java Edition 26.3. It replaces coordinate-heavy F3 use with compact, configurable main and details panels. The ordinary HUD works in singleplayer and on any compatible server without a server plugin. A separate, default-off CMI speed capability is available only when the exact `1moreblock.com` entry proves itself through the signed 1MoreBlock bridge.
+1MB Locator HUD is a client-only Fabric mod for Minecraft Java Edition 26.4.1. It replaces coordinate-heavy F3 use with compact, configurable main and details panels. The ordinary HUD works in singleplayer and on any compatible server without a server plugin. A separate, default-off CMI speed capability is available only when the exact `1moreblock.com` entry proves itself through the signed 1MoreBlock bridge.
 
-The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Java Edition survival Minecraft server currently running Minecraft 26.2. All location, direction, biome, target, visual, copying, and observed-speed features remain server-independent. On every non-1MoreBlock server, the optional CMI receiver is never installed and its controls remain absent and inert.
+The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Java Edition survival Minecraft server. All location, direction, biome, target, visual, copying, and observed-speed features remain server-independent. On every non-1MoreBlock server, the optional CMI receiver is never installed and its controls remain absent and inert.
 
 ![Locator HUD icon](src/main/resources/assets/locatorhud/icon.png)
 
 ## Release status
 
 - **Current release:** [1MB Locator HUD 1.55.0 — Snapshot Public Beta 5](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.55.0), published as a tested prerelease for broader player testing.
-- **In development:** 1.57.0 for Minecraft 26.3, including the selectable configuration-screen arrangements from the unreleased 1.56.0 work.
+- **In development:** 1.58.0 for Minecraft 26.4.1, including the FPS and layout options from the [26.3 checkpoint](https://github.com/mrfdev/1MB-Locator-HUD/tree/snapshot-26.3-1.57.0).
 - **Previous beta:** [1MB Locator HUD 1.47.0 — Snapshot Public Beta 4](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.47.0).
 
-The feature, configuration, requirements, and build references below track the unreleased 1.57.0 development source for Minecraft 26.3. The published 1.55.0 Snapshot Public Beta 5 is for Minecraft 26.2 and cannot be installed on 26.3. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
+The feature, configuration, requirements, and build references below track the unreleased 1.58.0 development source for Minecraft 26.4.1. The published 1.55.0 Snapshot Public Beta 5 is for Minecraft 26.2 and cannot be installed on 26.4.1. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
 
 ## Features
 
@@ -39,21 +39,21 @@ The feature, configuration, requirements, and build references below track the u
 
 ## Requirements
 
-- Minecraft Java Edition 26.3
+- Minecraft Java Edition 26.4.1
 - Java 25
-- [Fabric Loader 0.19.5 or newer](https://fabricmc.net/)
-- [Fabric API 0.161.0+26.3 or a newer compatible 26.3 build](https://modrinth.com/mod/fabric-api)
-- [Mod Menu 21.0.0 for 26.3](https://modrinth.com/mod/modmenu) is optional but recommended
+- [Fabric Loader 0.20.1 or newer](https://fabricmc.net/)
+- [Fabric API 0.170.1+26.4.1 or a newer compatible 26.4.1 build](https://modrinth.com/mod/fabric-api)
+- [Mod Menu 22.0.0-rc.3 for 26.4.1](https://modrinth.com/mod/modmenu) is optional and currently a release candidate
 
-## Installing the Minecraft 26.3 development build
+## Installing the Minecraft 26.4.1 development build
 
-1. Install Fabric Loader 0.19.5 for Minecraft 26.3.
-2. Build the current source with Java 25 using `./gradlew clean build`.
-3. Put `build/libs/1MB-Locator-HUD-1.57.0.jar` and Fabric API 0.161.0+26.3 in the client instance's `mods/` folder, replacing the older Locator HUD and Fabric API JARs.
-4. Optionally add Mod Menu 21.0.0 and use 26.3-compatible versions of your other mods.
-5. Launch Minecraft with the 26.3 Fabric profile.
+1. Back up your 26.3 worlds, settings and mods. Use a separate game directory for the new launcher profile if possible. Profiles with the same game directory share all three.
+2. Install Fabric Loader 0.20.1 for Minecraft 26.4.1 and build the mod with `./scripts/gradle-oracle.sh clean build`.
+3. Start with only `build/libs/1MB-Locator-HUD-1.58.0.jar` and Fabric API 0.170.1+26.4.1 in the active `mods/` directory.
+4. Launch the 26.4.1 Fabric profile and test in a new world. Optionally add Mod Menu 22.0.0-rc.3 and other mods verified for 26.4.1.
+5. To roll back a shared directory, quit Minecraft, move the 26.4.1 JARs aside and restore the complete 26.3 mod set, including its Fabric API. Use the 26.3 profile and pre-upgrade world copies.
 
-This is an unreleased development build. The separate Paper bridge remains pinned to its existing Paper 26.2 target; this client update does not establish bridge compatibility with Paper 26.3.
+The separate Paper bridge remains on Paper 26.2. This client port does not establish bridge compatibility with newer Paper versions.
 
 ## Installing Snapshot Public Beta 5 (Minecraft 26.2)
 
@@ -194,20 +194,20 @@ The single networking exception is the optional `locatorhud:cmi_speed` plugin-me
 
 ## Building from source
 
-The Gradle wrapper is included. With JDK 25 available, run:
+The launcher uses the included Gradle wrapper. Install Oracle JDK 25 for compilation and Oracle JDK 27 for tests, then run the clean build.
 
 ```sh
-./gradlew clean build
+./scripts/gradle-oracle.sh clean build
 ```
 
-On Windows, use `gradlew.bat clean build` instead.
+On macOS the script resolves each installed JDK with `java_home`. On other systems, set `ONE_MB_BUILD_JAVA_HOME` and `ONE_MB_TEST_JAVA_HOME` to the corresponding Oracle JDK homes before running the script in a POSIX shell. It verifies both major versions and vendors and disables JDK downloads. The runtime JAR targets Java 25.
 
 The verified runtime JAR, source JAR, and runtime checksum are written to:
 
 ```text
-build/libs/1MB-Locator-HUD-1.57.0.jar
-build/libs/1MB-Locator-HUD-1.57.0-sources.jar
-build/libs/1MB-Locator-HUD-1.57.0.jar.sha256
+build/libs/1MB-Locator-HUD-1.58.0.jar
+build/libs/1MB-Locator-HUD-1.58.0-sources.jar
+build/libs/1MB-Locator-HUD-1.58.0.jar.sha256
 ```
 
 The clean build runs the unit-test suite, treats Java source warnings as errors, rejects server APIs, unaudited networking outside the narrowly allowlisted CMI client boundary, telemetry, custom command registration, and location logging, and verifies the runtime JAR's client-only metadata, dependency floors, icon, and translations. The Gradle distribution and resolved build dependencies are checksum-verified.
@@ -215,7 +215,7 @@ The clean build runs the unit-test suite, treats Java source warnings as errors,
 Build the separately deployed Paper bridge with:
 
 ```sh
-./gradlew -p bridge clean build
+./scripts/gradle-oracle.sh -p bridge clean build
 ```
 
 Its JAR is written under `bridge/build/libs/`. It compiles only against Paper API; CMI 9.8.9.8 and CMILib 1.5.9.9 are separately licensed runtime inputs and are not downloaded, bundled, or published by this project. The nested build has its own strict dependency checksums and verifies that the runtime JAR contains only bridge classes and required metadata. See [the bridge deployment guide](bridge/README.md).
@@ -223,20 +223,20 @@ Its JAR is written under `bridge/build/libs/`. It compiles only against Paper AP
 To run only the full unit-test suite:
 
 ```sh
-./gradlew test
+./scripts/gradle-oracle.sh test
 ```
 
 Two separate production-client smoke tests launch the built mod with Fabric API, exercise focused configuration-screen regressions, and verify operation both without and with optional Mod Menu:
 
 ```sh
-./gradlew runClientSmokeWithoutModMenu
-./gradlew runClientSmokeWithModMenu
+./scripts/gradle-oracle.sh runClientSmokeWithoutModMenu
+./scripts/gradle-oracle.sh runClientSmokeWithModMenu
 ```
 
-Performance and retention diagnostics are opt-in and are not part of the normal build or CI gates. To launch the production client without Mod Menu under a bounded Java 25 Flight Recorder profile, run:
+Performance and retention diagnostics are opt-in and are not part of the normal build or CI gates. To launch the production client without Mod Menu under a bounded Java 27 Flight Recorder profile, run:
 
 ```sh
-./gradlew runClientProfile
+./scripts/gradle-oracle.sh runClientProfile
 ```
 
 Exercise the HUD in a representative world, including the desired worst-case settings, and close Minecraft normally to finish `build/profiles/locatorhud-client.jfr`. Shutdown can take a little longer because the diagnostic records paths from suspected retained objects to their garbage-collection roots. The task prints hot methods, sampled allocation sites, and memory-leak candidates when the client exits. Those candidates are useful for comparing repeated runs, but they are not proof of a leak by themselves.
@@ -244,13 +244,13 @@ Exercise the HUD in a representative world, including the desired worst-case set
 For a repeatable configuration-screen stress run, use:
 
 ```sh
-./gradlew runClientUiSoak
-./gradlew runClientUiSoak -Plocatorhud.uiSoakIterations=1000
+./scripts/gradle-oracle.sh runClientUiSoak
+./scripts/gradle-oracle.sh runClientUiSoak -Plocatorhud.uiSoakIterations=1000
 ```
 
 The first command performs 250 cycles by default; explicit values from 1 through 10,000 are accepted. Each cycle rebuilds accessibility-dependent controls, applies a rotating preset, opens and closes panel placement, closes the settings screen, and flushes persistence. Every closed settings and placement screen is tracked through a weak reference, and the task fails if any remain reachable after bounded full-GC attempts. The client runs under a 512 MiB heap ceiling; an out-of-memory failure exits immediately and writes `build/profiles/locatorhud-ui-soak-oom.hprof` for diagnosis. Its bounded JFR recording is written to `build/profiles/locatorhud-ui-soak.jfr`, and hot-method, allocation, and statistical retention views are printed on exit.
 
-The regular GitHub Actions workflow runs the strict clean build and both production-client variants on Java 25. A separate release-only workflow must run from an existing version tag on `main`; it repeats those gates, revalidates the remote tag, verifies and attests the exact runtime JAR through GitHub and Sigstore, uploads the JAR plus checksum to a draft release, byte-compares both draft assets, and only then publishes that verified draft. Every third-party action is pinned to an immutable commit, audited local actions are confined to `.github/actions`, and the clean build rejects mutable or dynamic action references.
+The regular GitHub Actions workflow compiles on Oracle 25 and runs the tests and both production-client variants on Oracle 27. A separate release-only workflow must run from an existing version tag on `main`; it repeats those gates, revalidates the remote tag, verifies and attests the exact runtime JAR through GitHub and Sigstore, uploads the JAR plus checksum to a draft release, byte-compares both draft assets, and only then publishes that verified draft. Every third-party action is pinned to an immutable commit, audited local actions are confined to `.github/actions`, and the clean build rejects mutable or dynamic action references.
 
 ## Project structure
 

@@ -98,8 +98,7 @@ public final class LocatorHudConfigScreen extends Screen {
         ScrollableLayout scrolling = new ScrollableLayout(
             this.minecraft,
             content,
-            Math.max(1, screenLayout.getContentHeight()),
-            ScrollableLayout.ReserveStrategy.BOTH
+            Math.max(1, screenLayout.getContentHeight())
         );
         scrolling.setMinWidth(plan.contentWidth());
         screenLayout.addToContents(scrolling);

@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.57.0 — in development
+## 1.58.0 — in development
+
+- Ported the Fabric client to Minecraft 26.4.1 with Fabric Loader 0.20.1, Fabric API 0.170.1+26.4.1, Loom 1.19.7 and optional Mod Menu 22.0.0-rc.3. The Paper bridge target remains 26.2.
+- Updated HUD rendering, the panel editor and settings screen scrolling for the new client APIs. Preserved the existing configuration and FPS layout options.
+- Updated crosshair labels for the unified fluid types and added client checks for still water, flowing water, still lava, flowing lava and empty fluid.
+
+## 1.57.0 — unreleased Minecraft 26.3 development
 
 - Added default-off FPS placement choices: before the direction, before the first details row, or in a separate draggable panel. Inline values use `FPS: 123 | …`; the separate box shares the details styling, starts immediately to its left, and wraps above it on narrow screens.
 - Save FPS placement with the current configuration and Saved setup. Reset positions docks the separate FPS box beside details again; FPS remains available under reduced debug information.

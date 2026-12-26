@@ -84,12 +84,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(
-        GuiGraphicsExtractor graphics,
-        int mouseX,
-        int mouseY,
-        float partialTick
-    ) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         PanelFrames frames = frames();
         drawFrame(graphics, frames.main(), MAIN_COLOR);
         drawFrame(graphics, frames.details(), DETAILS_COLOR);
@@ -97,7 +92,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
             drawFrame(graphics, frames.fps(), FPS_COLOR);
         }
         drawInstructions(graphics);
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics);
     }
 
     @Override
