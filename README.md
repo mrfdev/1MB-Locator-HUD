@@ -175,15 +175,15 @@ Community translations can be contributed as `src/client/resources/assets/locato
 
 ## Screenshots
 
-These screenshots were captured from the tested 1.22.0 Snapshot Public Beta 2. The gameplay HUD examples remain representative of current layouts. The configuration-screen image records the Beta 2 interface and therefore predates the responsive grouped layout, Setup controls, copy formats, target-name options, panel width limits, and biome-aware color checkbox documented above.
+Both views show the same spot in Minecraft 26.4.1 with [Locator HUD 1.58.0 (Snapshot Public Beta 6)](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.58.0). At X = 17.50, the rounded display shows 18, while the block containing the player has X = 17.
 
-| Main and biome panels | Decimal and block coordinates |
+| Rounded coordinates, FPS and biome | Decimal, block and approximate Nether coordinates |
 | :---: | :---: |
-| [![Locator HUD showing rounded XYZ coordinates, view angles, and a separate Plains biome panel in the top-left corner.](docs/images/locator-hud-main-and-biome-panels.png)](docs/images/locator-hud-main-and-biome-panels.png) | [![Locator HUD showing decimal XYZ, containing-block coordinates, yaw, and pitch in the top-left corner.](docs/images/locator-hud-coordinate-display-modes.png)](docs/images/locator-hud-coordinate-display-modes.png) |
+| [![Ember HUD showing rounded XYZ and view angles above separate FPS and Forest biome panels.](docs/images/locator-hud-main-and-biome-panels.png)](docs/images/locator-hud-main-and-biome-panels.png) | [![Ocean HUD showing decimal and block XYZ, estimated Nether X and Z, and a southwest heading. The biome panel is at the top right.](docs/images/locator-hud-coordinate-display-modes.png)](docs/images/locator-hud-coordinate-display-modes.png) |
 
-**Configuration screen with live HUD preview**
+**Grouped settings with a live HUD preview**
 
-[![Minecraft gameplay with the 1MB Locator HUD configuration screen open and both HUD panels visible.](docs/images/locator-hud-configuration-screen.png)](docs/images/locator-hud-configuration-screen.png)
+[![General and Setup controls above the Main Panel and Details / Target Panel settings, with the live HUD in the top right.](docs/images/locator-hud-configuration-screen.png)](docs/images/locator-hud-configuration-screen.png)
 
 ## Commands and networking
 
