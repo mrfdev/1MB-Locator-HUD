@@ -3,6 +3,7 @@ package dev.mrfdev.locatorhud.config;
 import dev.mrfdev.locatorhud.CoordinateCopyFormat;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
 import dev.mrfdev.locatorhud.CoordinatePrecision;
+import dev.mrfdev.locatorhud.FpsDisplay;
 import dev.mrfdev.locatorhud.HudScale;
 import dev.mrfdev.locatorhud.PanelGeometry.Offset;
 import dev.mrfdev.locatorhud.PanelWidth;
@@ -24,6 +25,14 @@ public interface LocatorHudSettingsView {
     boolean mainPanelEnabled();
 
     boolean detailsPanelEnabled();
+
+    FpsDisplay fpsDisplay();
+
+    boolean fpsPanelDetached();
+
+    HudCorner fpsCorner();
+
+    Offset fpsPanelOffset();
 
     HudCorner corner();
 

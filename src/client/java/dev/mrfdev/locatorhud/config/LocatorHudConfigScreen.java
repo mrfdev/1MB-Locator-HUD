@@ -5,6 +5,7 @@ import dev.mrfdev.locatorhud.CoordinateCopyFormat;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
 import dev.mrfdev.locatorhud.CoordinatePrecision;
 import dev.mrfdev.locatorhud.DiscreteSliderOptions;
+import dev.mrfdev.locatorhud.FpsDisplay;
 import dev.mrfdev.locatorhud.HudScale;
 import dev.mrfdev.locatorhud.LocatorHudClient;
 import dev.mrfdev.locatorhud.PanelGeometry;
@@ -45,6 +46,9 @@ public final class LocatorHudConfigScreen extends Screen {
     private static final int SECTION_SPACING = 8;
     private static final int FOOTER_BUTTON_WIDTH = 150;
     private static final int FOOTER_GAP = 4;
+    private static final int LAYOUT_BUTTON_MAX_WIDTH = 150;
+    private static final int HEADER_CONTROL_MARGIN = 6;
+    private static final int HEADER_TITLE_GAP = 4;
     private static final int KEY_COLOR = 0xD8D8D8;
     private static final int VALUE_COLOR = 0xFFFFFF;
     private static final int ENABLED_COLOR = 0x55FF55;
@@ -63,6 +67,7 @@ public final class LocatorHudConfigScreen extends Screen {
 
     private final Screen parent;
     private LocatorHudPreset selectedPreset = LocatorHudPreset.MINIMAL;
+    private ConfigScreenLayout.Style buttonLayout = ConfigScreenLayout.Style.GROUPED;
     private LocatorHudConfig config;
     private LocatorHudSettingsView settings;
     private CycleButton<CoordinatePrecision> precisionButton;
@@ -82,7 +87,10 @@ public final class LocatorHudConfigScreen extends Screen {
     protected void init() {
         this.config = LocatorHudClient.instance().config();
         this.settings = this.config.settingsView();
-        ConfigScreenLayout.Plan plan = ConfigScreenLayout.forScreenWidth(this.width);
+        ConfigScreenLayout.Plan plan = ConfigScreenLayout.forScreenWidth(
+            this.width,
+            this.buttonLayout
+        );
         HeaderAndFooterLayout screenLayout = new HeaderAndFooterLayout(this);
         screenLayout.addTitleHeader(this.title, this.font);
 
@@ -97,6 +105,7 @@ public final class LocatorHudConfigScreen extends Screen {
         screenLayout.addToContents(scrolling);
         screenLayout.addToFooter(buildFooter(this.config));
         screenLayout.arrangeElements();
+        addRenderableWidget(buildLayoutButton());
         screenLayout.visitWidgets(this::addRenderableWidget);
         refreshControlStates();
     }
@@ -122,22 +131,119 @@ public final class LocatorHudConfigScreen extends Screen {
     }
 
     private LinearLayout buildContent(LocatorHudConfig config, ConfigScreenLayout.Plan plan) {
+        return switch (this.buttonLayout) {
+            case GROUPED -> buildGroupedContent(config, plan, false);
+            case PANELS_FIRST -> buildGroupedContent(config, plan, true);
+            case SECTION_COLUMNS -> buildSectionColumnsContent(config, plan);
+            case SINGLE_COLUMN -> buildSingleColumnContent(config, plan);
+        };
+    }
+
+    private LinearLayout buildGroupedContent(
+        LocatorHudConfig config,
+        ConfigScreenLayout.Plan plan,
+        boolean panelsFirst
+    ) {
         LinearLayout content = LinearLayout.vertical().spacing(SECTION_SPACING);
         content.defaultCellSetting().alignHorizontallyCenter();
-        content.addChild(buildGlobalSection(config, plan));
-        content.addChild(buildSetupSection(config, plan));
 
         if (plan.twoColumns()) {
-            LinearLayout panelColumns = LinearLayout.horizontal().spacing(ConfigScreenLayout.COLUMN_GAP);
-            panelColumns.defaultCellSetting().alignVerticallyTop();
-            panelColumns.addChild(buildMainSection(config, plan.buttonWidth()));
-            panelColumns.addChild(buildDetailsSection(config, plan.buttonWidth()));
-            content.addChild(panelColumns);
+            LinearLayout panelRow = buildPanelRow(config, plan.buttonWidth());
+            if (panelsFirst) {
+                content.addChild(panelRow);
+            }
+            content.addChild(buildGlobalSection(config, plan));
+            content.addChild(buildSetupSection(config, plan));
+            if (!panelsFirst) {
+                content.addChild(panelRow);
+            }
         } else {
-            content.addChild(buildMainSection(config, plan.buttonWidth()));
-            content.addChild(buildDetailsSection(config, plan.buttonWidth()));
+            if (panelsFirst) {
+                content.addChild(buildMainSection(config, plan.buttonWidth()));
+                content.addChild(buildDetailsSection(config, plan.buttonWidth()));
+            }
+            content.addChild(buildGlobalSection(config, plan));
+            content.addChild(buildSetupSection(config, plan));
+            if (!panelsFirst) {
+                content.addChild(buildMainSection(config, plan.buttonWidth()));
+                content.addChild(buildDetailsSection(config, plan.buttonWidth()));
+            }
         }
         return content;
+    }
+
+    private LinearLayout buildSectionColumnsContent(
+        LocatorHudConfig config,
+        ConfigScreenLayout.Plan plan
+    ) {
+        if (!plan.twoColumns()) {
+            return buildSingleColumnContent(config, plan);
+        }
+
+        ConfigScreenLayout.Plan columnPlan = plan.singleColumn();
+        LinearLayout leftColumn = LinearLayout.vertical().spacing(SECTION_SPACING);
+        leftColumn.defaultCellSetting().alignHorizontallyCenter();
+        leftColumn.addChild(buildGlobalSection(config, columnPlan));
+        leftColumn.addChild(buildMainSection(config, columnPlan.buttonWidth()));
+
+        LinearLayout rightColumn = LinearLayout.vertical().spacing(SECTION_SPACING);
+        rightColumn.defaultCellSetting().alignHorizontallyCenter();
+        rightColumn.addChild(buildSetupSection(config, columnPlan));
+        rightColumn.addChild(buildDetailsSection(config, columnPlan.buttonWidth()));
+
+        LinearLayout content = LinearLayout.horizontal().spacing(ConfigScreenLayout.COLUMN_GAP);
+        content.defaultCellSetting().alignVerticallyTop();
+        content.addChild(leftColumn);
+        content.addChild(rightColumn);
+        return content;
+    }
+
+    private LinearLayout buildSingleColumnContent(
+        LocatorHudConfig config,
+        ConfigScreenLayout.Plan plan
+    ) {
+        ConfigScreenLayout.Plan columnPlan = plan.singleColumn();
+        LinearLayout content = LinearLayout.vertical().spacing(SECTION_SPACING);
+        content.defaultCellSetting().alignHorizontallyCenter();
+        content.addChild(buildGlobalSection(config, columnPlan));
+        content.addChild(buildSetupSection(config, columnPlan));
+        content.addChild(buildMainSection(config, columnPlan.buttonWidth()));
+        content.addChild(buildDetailsSection(config, columnPlan.buttonWidth()));
+        return content;
+    }
+
+    private LinearLayout buildPanelRow(LocatorHudConfig config, int panelWidth) {
+        LinearLayout panelRow = LinearLayout.horizontal().spacing(ConfigScreenLayout.COLUMN_GAP);
+        panelRow.defaultCellSetting().alignVerticallyTop();
+        panelRow.addChild(buildMainSection(config, panelWidth));
+        panelRow.addChild(buildDetailsSection(config, panelWidth));
+        return panelRow;
+    }
+
+    private CycleButton<ConfigScreenLayout.Style> buildLayoutButton() {
+        int titleLeft = Math.max(HEADER_CONTROL_MARGIN, (this.width - this.font.width(this.title)) / 2);
+        int availableWidth = Math.max(
+            1,
+            titleLeft - HEADER_CONTROL_MARGIN - HEADER_TITLE_GAP
+        );
+        int buttonWidth = Math.min(LAYOUT_BUTTON_MAX_WIDTH, availableWidth);
+        CycleButton<ConfigScreenLayout.Style> button = cycleButton(
+            tooltipBuilder(
+                CycleButton.builder(
+                    style -> translatedValue(style.translationKey()),
+                    this.buttonLayout
+                ).withValues(List.of(ConfigScreenLayout.Style.values())),
+                "tooltip.locatorhud.config_layout"
+            ),
+            buttonWidth,
+            "option.locatorhud.config_layout",
+            (cycleButton, value) -> {
+                this.buttonLayout = value;
+                rebuildWidgets();
+            }
+        );
+        button.setPosition(HEADER_CONTROL_MARGIN, HEADER_CONTROL_MARGIN);
+        return button;
     }
 
     private LinearLayout buildGlobalSection(LocatorHudConfig config, ConfigScreenLayout.Plan plan) {
@@ -209,6 +315,18 @@ public final class LocatorHudConfigScreen extends Screen {
             List.of(CoordinateCopyFormat.values()),
             config::setCoordinateCopyFormat
         );
+        CycleButton<FpsDisplay> fpsButton = choiceControl(
+            buttonWidth,
+            "option.locatorhud.fps_display",
+            "tooltip.locatorhud.fps_display",
+            this.settings.fpsDisplay(),
+            value -> translatedValue(value.translationKey()),
+            List.of(FpsDisplay.values()),
+            value -> {
+                config.setFpsDisplay(value);
+                refreshControlStates();
+            }
+        );
 
         LinearLayout section = section("section.locatorhud.general", plan.contentWidth());
         if (plan.twoColumns()) {
@@ -219,12 +337,14 @@ public final class LocatorHudConfigScreen extends Screen {
             rows.addChild(paletteRow);
             rows.addChild(shadowRow);
             rows.addChild(coordinateCopyButton);
+            rows.addChild(fpsButton);
             section.addChild(controls);
         } else {
             section.addChild(enabledRow);
             section.addChild(paletteRow);
             section.addChild(shadowRow);
             section.addChild(coordinateCopyButton);
+            section.addChild(fpsButton);
         }
         return section;
     }
@@ -1045,7 +1165,8 @@ public final class LocatorHudConfigScreen extends Screen {
 
     private static boolean hasVisibleBackground(LocatorHudSettingsView settings) {
         return (settings.mainPanelEnabled() && settings.backgroundOpacity().drawsPanel())
-            || (settings.detailsPanelEnabled() && settings.detailsBackgroundOpacity().drawsPanel());
+            || ((settings.detailsPanelEnabled() || settings.fpsDisplay() == FpsDisplay.SEPARATE_PANEL)
+                && settings.detailsBackgroundOpacity().drawsPanel());
     }
 
     private static final class DiscreteOptionSlider<T> extends AbstractSliderButton {

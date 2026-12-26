@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -46,25 +47,26 @@ public final class LocatorHudRenderer {
         this.cmiSpeedInteractions.clear();
         Minecraft client = Minecraft.getInstance();
         if (!this.settings.enabled() || client.font == null) {
-            this.panelPlacements.update(null, null);
+            this.panelPlacements.update(null, null, null);
             return;
         }
         HudSnapshot snapshot = this.sampler.snapshot(client);
         if (snapshot == null) {
-            this.panelPlacements.update(null, null);
+            this.panelPlacements.update(null, null, null);
             return;
         }
 
         Font font = client.font;
         HudPaletteColors palette = snapshot.paletteColors();
         PanelGeometry.Screen screen = new PanelGeometry.Screen(graphics.guiWidth(), graphics.guiHeight());
+        int framesPerSecond = this.settings.fpsDisplay() == FpsDisplay.OFF ? 0 : client.getFps();
         PanelGeometry.Placement mainPlacement = this.settings.mainPanelEnabled()
-            ? renderMainPanel(graphics, font, palette, snapshot, screen)
+            ? renderMainPanel(graphics, font, palette, snapshot, screen, framesPerSecond)
             : null;
-        PanelGeometry.Placement detailsPlacement = this.settings.detailsPanelEnabled()
-            ? renderDetailsPanel(graphics, font, palette, snapshot, screen, mainPlacement)
-            : null;
-        this.panelPlacements.update(mainPlacement, detailsPlacement);
+        DetailsPlacements details = renderDetailsPanels(
+            graphics, font, palette, snapshot, screen, mainPlacement, framesPerSecond
+        );
+        this.panelPlacements.update(mainPlacement, details.details(), details.fps());
     }
 
     private PanelGeometry.Placement renderMainPanel(
@@ -72,7 +74,8 @@ public final class LocatorHudRenderer {
         Font font,
         HudPaletteColors palette,
         HudSnapshot snapshot,
-        PanelGeometry.Screen screen
+        PanelGeometry.Screen screen,
+        int framesPerSecond
     ) {
         HudLayout layout = HudLayout.forPanel(this.settings.backgroundOpacity().drawsPanel());
         HudScale scale = this.settings.hudScale();
@@ -115,7 +118,10 @@ public final class LocatorHudRenderer {
                     : "",
                 coordinateLens(snapshot, precision)
             ),
-            layout
+            layout,
+            this.settings.fpsDisplay() == FpsDisplay.BEFORE_DIRECTION
+                ? OptionalInt.of(framesPerSecond)
+                : OptionalInt.empty()
         );
         if (content.isEmpty()) {
             return null;
@@ -183,28 +189,32 @@ public final class LocatorHudRenderer {
         ));
     }
 
-    private PanelGeometry.Placement renderDetailsPanel(
+    private DetailsPlacements renderDetailsPanels(
         GuiGraphicsExtractor graphics,
         Font font,
         HudPaletteColors palette,
         HudSnapshot snapshot,
         PanelGeometry.Screen screen,
-        PanelGeometry.Placement mainPlacement
+        PanelGeometry.Placement mainPlacement,
+        int framesPerSecond
     ) {
-        boolean biomeEnabled = this.settings.biomeEnabled();
-        boolean biomeTransitionEnabled = this.settings.biomeTransitionEnabled();
-        boolean movementSpeedEnabled = this.settings.movementSpeedEnabled();
+        boolean detailsEnabled = this.settings.detailsPanelEnabled();
+        boolean inlineFps = detailsEnabled && this.settings.fpsDisplay() == FpsDisplay.BEFORE_DETAILS;
+        boolean separateFps = this.settings.fpsDisplay() == FpsDisplay.SEPARATE_PANEL;
+        boolean biomeEnabled = detailsEnabled && this.settings.biomeEnabled();
+        boolean biomeTransitionEnabled = detailsEnabled && this.settings.biomeTransitionEnabled();
+        boolean movementSpeedEnabled = detailsEnabled && this.settings.movementSpeedEnabled();
         boolean targetBlockEnabled = DebugInfoPolicy.targetDetailEnabled(
             snapshot.reducedDebugInfo(),
-            this.settings.targetBlockEnabled()
+            detailsEnabled && this.settings.targetBlockEnabled()
         );
         boolean targetFluidEnabled = DebugInfoPolicy.targetDetailEnabled(
             snapshot.reducedDebugInfo(),
-            this.settings.targetFluidEnabled()
+            detailsEnabled && this.settings.targetFluidEnabled()
         );
         boolean targetEntityEnabled = DebugInfoPolicy.targetDetailEnabled(
             snapshot.reducedDebugInfo(),
-            this.settings.targetEntityEnabled()
+            detailsEnabled && this.settings.targetEntityEnabled()
         );
         DetailsPanelContent.Settings settings = new DetailsPanelContent.Settings(
             biomeEnabled,
@@ -216,11 +226,11 @@ public final class LocatorHudRenderer {
             this.settings.autoHideEmptyTargetValues()
         );
         Optional<CmiSpeedClientRuntime.AuthorityView> cmiAuthority =
-            this.settings.cmiSpeedControlsEnabled()
+            detailsEnabled && this.settings.cmiSpeedControlsEnabled()
                 ? this.cmiSpeedRuntime.authorityView()
                 : Optional.empty();
-        if (!settings.hasPotentialRows() && cmiAuthority.isEmpty()) {
-            return null;
+        if (!settings.hasPotentialRows() && cmiAuthority.isEmpty() && !inlineFps && !separateFps) {
+            return new DetailsPlacements(null, null);
         }
 
         CrosshairTargets targets = snapshot.targets();
@@ -238,6 +248,9 @@ public final class LocatorHudRenderer {
                 targetEntityEnabled ? targets.entity().display(targetNameMode) : ""
             )
         );
+        if (inlineFps) {
+            content = FpsHudContent.prepend(content, framesPerSecond);
+        }
         CmiSpeedHudRow.Model cmiRow = null;
         int cmiRowIndex = -1;
         if (cmiAuthority.isPresent()) {
@@ -255,28 +268,64 @@ public final class LocatorHudRenderer {
             rows.add(cmiRow.row());
             content = new HudPanelContent(rows);
         }
-        if (content.isEmpty()) {
-            return null;
+        if (content.isEmpty() && !separateFps) {
+            return new DetailsPlacements(null, null);
         }
         HudLayout layout = HudLayout.forPanel(
             this.settings.detailsBackgroundOpacity().drawsPanel()
         );
         HudScale scale = this.settings.detailsHudScale();
-        FittedPanelContent fitted = fitPanelContent(
-            font,
-            content,
-            layout,
-            PanelGeometry.maximumContentWidth(screen, layout, scale.percentage()),
-            this.settings.detailsPanelWidthLimits()
+        MeasuredPanel detailsPanel = content.isEmpty() ? null : measurePanel(
+            font, content, layout, screen, scale, this.settings.detailsPanelWidthLimits()
         );
-        content = fitted.content();
-        PanelGeometry.PanelSize size = PanelGeometry.measure(
-            layout,
-            fitted.contentWidth(),
-            font.lineHeight,
-            content.rowCount(),
-            scale.percentage()
-        );
+        MeasuredPanel fpsPanel = separateFps ? measurePanel(
+            font, new HudPanelContent(List.of(FpsHudContent.row(framesPerSecond))),
+            layout, screen, scale, PanelWidthLimits.AUTOMATIC
+        ) : null;
+        boolean dockedFps = separateFps && !this.settings.fpsPanelDetached();
+        FpsPanelLayout group = dockedFps && detailsPanel != null
+            ? FpsPanelLayout.arrange(screen, layout, fpsPanel.size(), detailsPanel.size())
+            : null;
+        PanelGeometry.PanelSize anchorSize = group != null ? group.groupSize()
+            : detailsPanel != null ? detailsPanel.size()
+            : dockedFps ? fpsPanel.size() : null;
+        PanelGeometry.Placement anchor = anchorSize == null ? null
+            : placeDetailsPanel(screen, layout, anchorSize, mainPlacement);
+        PanelGeometry.Placement detailsPlacement = detailsPanel != null ? anchor : null;
+        PanelGeometry.Placement fpsPlacement = dockedFps ? anchor : null;
+        if (group != null) {
+            FpsPanelLayout.Placements placements = group.place(anchor, this.settings.detailsCorner());
+            detailsPlacement = placements.details();
+            fpsPlacement = placements.fps();
+        } else if (separateFps && !dockedFps) {
+            fpsPlacement = PanelGeometry.place(
+                screen, this.settings.fpsCorner(), layout, fpsPanel.size(),
+                this.settings.fpsPanelOffset()
+            );
+        }
+
+        if (cmiRow != null && cmiRow.interactive()) {
+            publishCmiSpeedHitboxes(
+                font, layout, scale, detailsPlacement,
+                detailsPanel.content().rows().get(cmiRowIndex),
+                cmiRow.buttonPartIndexes(), cmiRowIndex
+            );
+        }
+        if (detailsPanel != null) {
+            drawDetailsPanel(graphics, font, palette, layout, scale, detailsPanel, detailsPlacement);
+        }
+        if (fpsPanel != null) {
+            drawDetailsPanel(graphics, font, palette, layout, scale, fpsPanel, fpsPlacement);
+        }
+        return new DetailsPlacements(detailsPlacement, fpsPlacement);
+    }
+
+    private PanelGeometry.Placement placeDetailsPanel(
+        PanelGeometry.Screen screen,
+        HudLayout layout,
+        PanelGeometry.PanelSize size,
+        PanelGeometry.Placement mainPlacement
+    ) {
         boolean autoStack = mainPlacement != null
             && this.settings.detailsCorner() == this.settings.corner()
             && this.settings.detailsPanelOffset().equals(PanelGeometry.Offset.ZERO);
@@ -301,18 +350,18 @@ public final class LocatorHudRenderer {
             );
         }
 
-        if (cmiRow != null && cmiRow.interactive()) {
-            publishCmiSpeedHitboxes(
-                font,
-                layout,
-                scale,
-                placement,
-                content.rows().get(cmiRowIndex),
-                cmiRow.buttonPartIndexes(),
-                cmiRowIndex
-            );
-        }
+        return placement;
+    }
 
+    private void drawDetailsPanel(
+        GuiGraphicsExtractor graphics,
+        Font font,
+        HudPaletteColors palette,
+        HudLayout layout,
+        HudScale scale,
+        MeasuredPanel panel,
+        PanelGeometry.Placement placement
+    ) {
         graphics.pose().pushMatrix();
         try {
             graphics.pose().translate(placement.x(), placement.y());
@@ -322,14 +371,36 @@ public final class LocatorHudRenderer {
                 palette,
                 layout,
                 this.settings.detailsBackgroundOpacity(),
-                size.unscaledWidth(),
-                size.unscaledHeight()
+                panel.size().unscaledWidth(),
+                panel.size().unscaledHeight()
             );
-            drawContent(graphics, font, palette, layout, content);
+            drawContent(graphics, font, palette, layout, panel.content());
         } finally {
             graphics.pose().popMatrix();
         }
-        return placement;
+    }
+
+    private static MeasuredPanel measurePanel(
+        Font font,
+        HudPanelContent content,
+        HudLayout layout,
+        PanelGeometry.Screen screen,
+        HudScale scale,
+        PanelWidthLimits widthLimits
+    ) {
+        FittedPanelContent fitted = fitPanelContent(
+            font, content, layout,
+            PanelGeometry.maximumContentWidth(screen, layout, scale.percentage()), widthLimits
+        );
+        return new MeasuredPanel(fitted.content(), PanelGeometry.measure(
+            layout, fitted.contentWidth(), font.lineHeight, content.rowCount(), scale.percentage()
+        ));
+    }
+
+    private record MeasuredPanel(HudPanelContent content, PanelGeometry.PanelSize size) {
+    }
+
+    private record DetailsPlacements(PanelGeometry.Placement details, PanelGeometry.Placement fps) {
     }
 
     private void publishCmiSpeedHitboxes(

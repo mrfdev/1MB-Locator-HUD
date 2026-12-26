@@ -1,6 +1,8 @@
 package dev.mrfdev.locatorhud.config;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.mrfdev.locatorhud.FpsDisplay;
+import dev.mrfdev.locatorhud.FpsPanelLayout;
 import dev.mrfdev.locatorhud.HudLayout;
 import dev.mrfdev.locatorhud.HudPanelPlacements;
 import dev.mrfdev.locatorhud.PanelGeometry;
@@ -28,6 +30,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
     private static final int FALLBACK_HEIGHT = 28;
     private static final int MAIN_COLOR = 0xFFFFD166;
     private static final int DETAILS_COLOR = 0xFF6EDFF6;
+    private static final int FPS_COLOR = 0xFFB5EA75;
     private static final int SELECTED_COLOR = 0xFFFFFFFF;
     private static final int LABEL_BACKGROUND = 0xC0000000;
     private static final int INSTRUCTION_BACKGROUND = 0xB0000000;
@@ -39,6 +42,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
     private final HudPanelPlacements panelPlacements;
     private DragTarget dragging;
     private Placement dragPreview;
+    private FpsPanelLayout dragGroup;
     private double grabOffsetX;
     private double grabOffsetY;
 
@@ -89,6 +93,9 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
         PanelFrames frames = frames();
         drawFrame(graphics, frames.main(), MAIN_COLOR);
         drawFrame(graphics, frames.details(), DETAILS_COLOR);
+        if (frames.fps() != null) {
+            drawFrame(graphics, frames.fps(), FPS_COLOR);
+        }
         drawInstructions(graphics);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
@@ -103,7 +110,9 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
         }
 
         PanelFrames frames = frames();
-        PanelFrame selected = frames.details().contains(event.x(), event.y())
+        PanelFrame selected = frames.fps() != null && frames.fps().contains(event.x(), event.y())
+            ? frames.fps()
+            : frames.details().contains(event.x(), event.y())
             ? frames.details()
             : frames.main().contains(event.x(), event.y()) ? frames.main() : null;
         if (selected == null) {
@@ -112,8 +121,22 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
 
         this.dragging = selected.target();
         this.dragPreview = selected.placement();
-        this.grabOffsetX = event.x() - selected.placement().x();
-        this.grabOffsetY = event.y() - selected.placement().y();
+        this.dragGroup = null;
+        if (this.dragging == DragTarget.DETAILS && frames.fps() != null
+            && !this.settings.fpsPanelDetached()) {
+            Placement fps = frames.fps().placement();
+            Placement details = selected.placement();
+            this.dragGroup = FpsPanelLayout.arrange(
+                screen(), layout(DragTarget.DETAILS), guiSize(fps), guiSize(details)
+            );
+            PanelSize groupSize = this.dragGroup.groupSize();
+            this.dragPreview = new Placement(
+                Math.min(fps.x(), details.x()), Math.min(fps.y(), details.y()),
+                groupSize.scaledWidth(), groupSize.scaledHeight()
+            );
+        }
+        this.grabOffsetX = event.x() - this.dragPreview.x();
+        this.grabOffsetY = event.y() - this.dragPreview.y();
         setDragging(true);
         return true;
     }
@@ -138,10 +161,10 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
             (int) Math.round(event.x() - this.grabOffsetX),
             (int) Math.round(event.y() - this.grabOffsetY)
         );
-        if (this.dragging == DragTarget.MAIN) {
-            this.config.setMainPanelPlacement(result.corner(), result.offset());
-        } else {
-            this.config.setDetailsPanelPlacement(result.corner(), result.offset());
+        switch (this.dragging) {
+            case MAIN -> this.config.setMainPanelPlacement(result.corner(), result.offset());
+            case DETAILS -> this.config.setDetailsPanelPlacement(result.corner(), result.offset());
+            case FPS -> this.config.setFpsPanelPlacement(result.corner(), result.offset());
         }
         this.dragPreview = result.placement();
         return true;
@@ -154,6 +177,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
         }
         this.dragging = null;
         this.dragPreview = null;
+        this.dragGroup = null;
         setDragging(false);
         this.config.flushPendingSettingsSave();
         return true;
@@ -180,6 +204,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
         }
 
         Placement details = this.dragging == DragTarget.DETAILS && this.dragPreview != null
+            && this.dragGroup == null
             ? this.dragPreview
             : rendered.details();
         if (details == null) {
@@ -196,17 +221,69 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
                 );
             }
         }
+        Placement fps = null;
+        if (this.settings.fpsDisplay() == FpsDisplay.SEPARATE_PANEL) {
+            fps = this.dragging == DragTarget.FPS && this.dragPreview != null
+                ? this.dragPreview : rendered.fps();
+            if (this.dragging == DragTarget.DETAILS && this.dragPreview != null
+                && this.dragGroup != null) {
+                FpsPanelLayout.Placements group = this.dragGroup.place(
+                    this.dragPreview, this.settings.detailsCorner()
+                );
+                details = group.details();
+                fps = group.fps();
+            } else if (fps == null) {
+                fps = fallback(DragTarget.FPS);
+                if (!this.settings.fpsPanelDetached()) {
+                    FpsPanelLayout group = FpsPanelLayout.arrange(
+                        screen(), layout(DragTarget.DETAILS), guiSize(fps), guiSize(details)
+                    );
+                    Placement anchor = PanelGeometry.place(
+                        screen(), this.settings.detailsCorner(), layout(DragTarget.DETAILS),
+                        group.groupSize(), this.settings.detailsPanelOffset()
+                    );
+                    if (this.settings.detailsCorner() == this.settings.corner()
+                        && this.settings.detailsPanelOffset().equals(Offset.ZERO)) {
+                        anchor = PanelGeometry.place(
+                            screen(), this.settings.detailsCorner(), layout(DragTarget.DETAILS),
+                            group.groupSize(), this.settings.mainPanelOffset()
+                        );
+                        anchor = PanelGeometry.stack(
+                            screen(), anchor, main, layout(DragTarget.DETAILS),
+                            this.settings.detailsCorner(), PanelGeometry.STACKED_PANEL_GAP
+                        );
+                    }
+                    FpsPanelLayout.Placements placements = group.place(
+                        anchor, this.settings.detailsCorner()
+                    );
+                    details = placements.details();
+                    fps = placements.fps();
+                }
+            }
+        }
         return new PanelFrames(
             new PanelFrame(DragTarget.MAIN, main),
-            new PanelFrame(DragTarget.DETAILS, details)
+            new PanelFrame(DragTarget.DETAILS, details),
+            fps != null ? new PanelFrame(DragTarget.FPS, fps) : null
+        );
+    }
+
+    private static PanelSize guiSize(Placement placement) {
+        return new PanelSize(
+            placement.width(), placement.height(), placement.width(), placement.height()
         );
     }
 
     private Placement fallback(DragTarget target) {
         HudLayout layout = layout(target);
-        int width = Math.max(1, Math.min(FALLBACK_WIDTH, this.width));
+        int width = Math.max(1, Math.min(target == DragTarget.FPS ? 70 : FALLBACK_WIDTH, this.width));
         int height = Math.max(1, Math.min(FALLBACK_HEIGHT, this.height));
         PanelSize size = new PanelSize(width, height, width, height);
+        if (target == DragTarget.FPS) {
+            return PanelGeometry.place(
+                screen(), this.settings.fpsCorner(), layout, size, this.settings.fpsPanelOffset()
+            );
+        }
         if (target == DragTarget.MAIN) {
             return PanelGeometry.place(
                 screen(),
@@ -284,7 +361,8 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
 
     private enum DragTarget {
         MAIN("screen.locatorhud.panel_placement.main"),
-        DETAILS("screen.locatorhud.panel_placement.details");
+        DETAILS("screen.locatorhud.panel_placement.details"),
+        FPS("screen.locatorhud.panel_placement.fps");
 
         private final String labelKey;
 
@@ -311,6 +389,6 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
         }
     }
 
-    private record PanelFrames(PanelFrame main, PanelFrame details) {
+    private record PanelFrames(PanelFrame main, PanelFrame details, PanelFrame fps) {
     }
 }

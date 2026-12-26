@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
 final class MainPanelContentTest {
@@ -20,6 +21,36 @@ final class MainPanelContentTest {
         "143°",
         "52°↑"
     );
+
+    @Test
+    void prefixesTheOrientationRowWithoutChangingCoordinatesOrAngles() {
+        HudPanelContent withoutFps = MainPanelContent.compose(
+            CoordinateDisplayMode.DECIMAL_ONLY, WorldNameDisplay.IN_FRONT,
+            true, true, VALUES, HudLayout.forPanel(true)
+        );
+        HudPanelContent withFps = MainPanelContent.compose(
+            CoordinateDisplayMode.DECIMAL_ONLY, WorldNameDisplay.IN_FRONT,
+            true, true, VALUES, HudLayout.forPanel(true), OptionalInt.of(123)
+        );
+
+        assertEquals(withoutFps.rows().getFirst(), withFps.rows().getFirst());
+        assertEquals(2, withFps.rowCount());
+        assertEquals(
+            "FPS: 123 | North (143° • 52°↑)",
+            withFps.rows().getLast().parts().stream().map(HudText.class::cast)
+                .map(HudText::text).reduce("", String::concat)
+        );
+    }
+
+    @Test
+    void fpsCanUseTheViewRowWhenDirectionAndAnglesAreDisabled() {
+        HudPanelContent content = MainPanelContent.compose(
+            CoordinateDisplayMode.HIDDEN, WorldNameDisplay.OFF,
+            false, false, VALUES, HudLayout.forPanel(false), OptionalInt.of(60)
+        );
+
+        assertEquals(List.of(FpsHudContent.row(60)), content.rows());
+    }
 
     @Test
     void composesCoordinatesWorldAndViewInDisplayOrder() {

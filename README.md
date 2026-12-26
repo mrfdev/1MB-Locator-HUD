@@ -1,6 +1,6 @@
 # 1MB Locator HUD
 
-1MB Locator HUD is a client-only Fabric mod for Minecraft Java Edition 26.2. It replaces coordinate-heavy F3 use with compact, configurable main and details panels. The ordinary HUD works in singleplayer and on any compatible server without a server plugin. A separate, default-off CMI speed capability is available only when the exact `1moreblock.com` entry proves itself through the signed 1MoreBlock bridge.
+1MB Locator HUD is a client-only Fabric mod for Minecraft Java Edition 26.3. It replaces coordinate-heavy F3 use with compact, configurable main and details panels. The ordinary HUD works in singleplayer and on any compatible server without a server plugin. A separate, default-off CMI speed capability is available only when the exact `1moreblock.com` entry proves itself through the signed 1MoreBlock bridge.
 
 The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Java Edition survival Minecraft server currently running Minecraft 26.2. All location, direction, biome, target, visual, copying, and observed-speed features remain server-independent. On every non-1MoreBlock server, the optional CMI receiver is never installed and its controls remain absent and inert.
 
@@ -9,9 +9,10 @@ The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Jav
 ## Release status
 
 - **Current release:** [1MB Locator HUD 1.55.0 — Snapshot Public Beta 5](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.55.0), published as a tested prerelease for broader player testing.
+- **In development:** 1.57.0 for Minecraft 26.3, including the selectable configuration-screen arrangements from the unreleased 1.56.0 work.
 - **Previous beta:** [1MB Locator HUD 1.47.0 — Snapshot Public Beta 4](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.47.0).
 
-The feature, configuration, build, installation, and download references below describe the tested 1.55.0 Snapshot Public Beta 5. It remains a prerelease and should receive broader player testing before it is treated as stable. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
+The feature, configuration, requirements, and build references below track the unreleased 1.57.0 development source for Minecraft 26.3. The published 1.55.0 Snapshot Public Beta 5 is for Minecraft 26.2 and cannot be installed on 26.3. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
 
 ## Features
 
@@ -19,6 +20,7 @@ The feature, configuration, build, installation, and download references below d
 - Optional Overworld–Nether coordinate lens that shows the approximate mathematical X/Z counterpart without claiming that a portal exists or a destination is safe.
 - Optional friendly world/dimension name before or after the first coordinate row. When coordinates are hidden, the world name uses its own row.
 - Three-state view direction: the default four-way cardinal name, an opt-in eight-way name with a compact signed-axis hint, or off. Compact yaw/pitch angles remain independently toggleable in whole, one-decimal, or two-decimal degrees.
+- Optional FPS before the direction, before the first details row, or in its own draggable box beside details, with Off as the default.
 - Optional biome, three-second biome-transition, smoothed three-dimensional movement-speed, and crosshair-target block, fluid, and entity rows with Friendly or API-accurate names.
 - Optional, default-off CMI walk/fly multiplier controls for `1×`, `2.5×`, and `5×` on authenticated 1MoreBlock sessions. The row shows only server-permitted presets, accepts clicks only while Chat is open, and updates only from signed authoritative results.
 - Optional auto-hide keeps empty target rows compact, while 0.5-second target linger prevents flicker over block edges.
@@ -31,19 +33,29 @@ The feature, configuration, build, installation, and download references below d
 - Explicit coordinate copying in Plain, namespaced Vanilla TP, or CMI `tppos` format. The remappable `F8` action writes locally to the clipboard and never runs or sends the copied text.
 - Automatically respects Minecraft's server-provided reduced-debug state: coordinate rows, the coordinate lens, coordinate copying, and target sampling/display are unavailable while the server restricts them. Direction, biome, and locally observed speed remain available.
 - Four built-in, fully editable Minimal, Explorer, Builder, and Privacy presets, plus exactly one separate local Saved setup slot for preserving a preferred configuration.
-- Remappable global visibility (`F7` by default), coordinate-copy (`F8` by default), and configuration-screen (unbound by default) key mappings, plus optional Mod Menu integration with responsive scrolling, wide two-column and narrow single-column layouts, near-white setting names, color-coded state labels, and one-second hover tooltips. Accessibility mode adds expanded keyboard/narrator guidance and explains why dependent controls are unavailable.
+- Remappable global visibility (`F7` by default), coordinate-copy (`F8` by default), and configuration-screen (unbound by default) key mappings, plus optional Mod Menu integration with responsive scrolling and a top-left selector for the original Grouped layout, Panels first, independent Section columns, or a readable Single column. Near-white setting names, color-coded state labels, and one-second hover tooltips remain consistent across layouts. Accessibility mode adds expanded keyboard/narrator guidance and explains why dependent controls are unavailable.
 - Translation-backed configuration labels, option values, tooltips, confirmations, and key-binding text, with a complete English fallback and support for community locale files.
 - Automatically saved, backward-compatible client configuration in `config/locator-hud.json`, with brief client-thread debouncing, visible failure/recovery notices, and bounded automatic retries that retain unsaved values in memory.
 
 ## Requirements
 
-- Minecraft Java Edition 26.2
+- Minecraft Java Edition 26.3
 - Java 25
-- [Fabric Loader 0.19.3 or newer](https://fabricmc.net/)
-- [Fabric API 0.154.2+26.2](https://modrinth.com/mod/fabric-api)
-- [Mod Menu 20.0.1 or newer](https://modrinth.com/mod/modmenu) is optional but recommended
+- [Fabric Loader 0.19.5 or newer](https://fabricmc.net/)
+- [Fabric API 0.161.0+26.3 or a newer compatible 26.3 build](https://modrinth.com/mod/fabric-api)
+- [Mod Menu 21.0.0 for 26.3](https://modrinth.com/mod/modmenu) is optional but recommended
 
-## Installing Snapshot Public Beta 5
+## Installing the Minecraft 26.3 development build
+
+1. Install Fabric Loader 0.19.5 for Minecraft 26.3.
+2. Build the current source with Java 25 using `./gradlew clean build`.
+3. Put `build/libs/1MB-Locator-HUD-1.57.0.jar` and Fabric API 0.161.0+26.3 in the client instance's `mods/` folder, replacing the older Locator HUD and Fabric API JARs.
+4. Optionally add Mod Menu 21.0.0 and use 26.3-compatible versions of your other mods.
+5. Launch Minecraft with the 26.3 Fabric profile.
+
+This is an unreleased development build. The separate Paper bridge remains pinned to its existing Paper 26.2 target; this client update does not establish bridge compatibility with Paper 26.3.
+
+## Installing Snapshot Public Beta 5 (Minecraft 26.2)
 
 1. Install Fabric Loader for Minecraft 26.2.
 2. Download [Fabric API](https://modrinth.com/mod/fabric-api) and [`1MB-Locator-HUD-1.55.0.jar`](https://github.com/mrfdev/1MB-Locator-HUD/releases/download/v1.55.0/1MB-Locator-HUD-1.55.0.jar).
@@ -108,7 +120,7 @@ Some servers enable Minecraft's built-in reduced-debug state. Locator HUD reads 
 - `F8` coordinate copying is refused without changing the existing clipboard; and
 - block, fluid, and entity target sampling stops, any lingered target values are cleared, and their rows are hidden.
 
-World name, view direction, view angles, biome information, biome transitions, locally observed movement speed, and visual settings remain available. The restriction never rewrites the player's configured choices; those choices automatically take effect again when full debug information is available. Enforcement is automatic and has no client-side override. Locator HUD does not inspect packets or add custom networking to implement it.
+World name, view direction, view angles, FPS, biome information, biome transitions, locally observed movement speed, and visual settings remain available. The restriction never rewrites the player's configured choices; those choices automatically take effect again when full debug information is available. Enforcement is automatic and has no client-side override. Locator HUD does not inspect packets or add custom networking to implement it.
 
 Without Mod Menu, the HUD and all three key mappings still work normally; assign **Open Locator HUD settings** once to retain direct in-game configuration access. Configuration is stored in `config/locator-hud.json`; the optional Saved setup uses `config/locator-hud-saved-setup.json`. Close the client before editing either file manually.
 
@@ -124,10 +136,11 @@ Existing unversioned and schema-1 configurations are migrated automatically to s
 | Global | Biome-aware colors | `OFF` | The nameless checkbox beside Colors has the tooltip `aibo magic`. When checked, it uses only the current local biome and column height to select an existing underground, cold, warm, or temperate theme. A short delay and gradual blend prevent border flicker. Unchecking it immediately restores the saved Colors choice. |
 | Global | Text shadow | `ON` | Shared by both panels. |
 | Global | Panel shadow | `ON` | Shared by both panels and available when at least one enabled panel uses a non-`OFF` background. |
+| Global | FPS | `OFF` | Off, Before direction (`FPS: 123` followed by a vertical divider and North), Before details (the same prefix before Biome or the first visible details row), or Separate panel. Inline FPS follows its panel's visibility switch and stays visible if its other values are hidden. The separate FPS box uses Details size/background, starts immediately left of details, and wraps above it if the pair is too wide. It also works with details disabled. |
 | Global | Copy format | Plain | Plain produces `X … Y … Z … / World`; Vanilla TP produces `/minecraft:teleport @s …`; CMI `tppos` produces `/cmi tppos -p:<playername> … <world>`. All use Decimal precision. The command formats are copied templates only and require the relevant server command and permission. |
-| Setup | Built-in preset | Minimal selected, not applied | Minimal, Explorer, Builder, or Privacy. Applying changes existing content, visibility, sizes, and backgrounds while retaining the manual Colors choice, biome-aware color override, panel positions and width limits, shadows, and Copy format. Every resulting setting remains editable. Privacy hides exact location rows in this HUD only; it does not mask F3 or other mods. |
+| Setup | Built-in preset | Minimal selected, not applied | Minimal, Explorer, Builder, or Privacy. Applying changes existing content, visibility, sizes, and backgrounds while retaining the manual Colors choice, biome-aware color override, panel positions and width limits, shadows, FPS, and Copy format. Every resulting setting remains editable. Privacy hides exact location rows in this HUD only; it does not mask F3 or other mods. |
 | Setup | Saved setup | Empty until saved | **Save current setup** writes one separate local slot. Replacing it and restoring it require confirmation; restore replaces all current settings. A transient failure retains and retries the exact requested snapshot and reports both failure and recovery in game. |
-| Setup | Place panels | Default corners, zero offsets | Opens an explicit live editor for dragging the main and details panels. The nearest corner is selected automatically, offsets snap within 6 GUI pixels and are limited to ±64, and **Reset positions** changes only placement. Normal gameplay remains non-interactive. |
+| Setup | Place panels | Default corners, zero offsets | Opens an explicit live editor for dragging the main, details, and separate FPS panels. FPS follows details until dragged independently; **Reset positions** docks it beside details again. The nearest corner is selected automatically, offsets snap within 6 GUI pixels and are limited to ±64, and **Reset positions** changes only placement. Normal gameplay remains non-interactive. |
 | Setup | Reset | — | Requires confirmation before restoring factory defaults. It does not modify the Saved setup slot. |
 | Main | Show main panel | `ON` | Independently shows or hides the main panel. |
 | Main | Main position | Top / Left | Top / Left, Top / Right, Bottom / Left, or Bottom / Right. Choosing a corner here clears the main panel's fine offset; **Place panels** can add a small offset. |
@@ -192,9 +205,9 @@ On Windows, use `gradlew.bat clean build` instead.
 The verified runtime JAR, source JAR, and runtime checksum are written to:
 
 ```text
-build/libs/1MB-Locator-HUD-1.55.0.jar
-build/libs/1MB-Locator-HUD-1.55.0-sources.jar
-build/libs/1MB-Locator-HUD-1.55.0.jar.sha256
+build/libs/1MB-Locator-HUD-1.57.0.jar
+build/libs/1MB-Locator-HUD-1.57.0-sources.jar
+build/libs/1MB-Locator-HUD-1.57.0.jar.sha256
 ```
 
 The clean build runs the unit-test suite, treats Java source warnings as errors, rejects server APIs, unaudited networking outside the narrowly allowlisted CMI client boundary, telemetry, custom command registration, and location logging, and verifies the runtime JAR's client-only metadata, dependency floors, icon, and translations. The Gradle distribution and resolved build dependencies are checksum-verified.
@@ -267,3 +280,7 @@ The regular GitHub Actions workflow runs the strict clean build and both product
 Copyright © 2026 mrfloris. All rights reserved. See [LICENSE](LICENSE).
 
 <sub>1MB Locator HUD was created by mrfloris and Codex.</sub>
+
+### Oracle Java toolchains in CI
+
+GitHub Actions installs the current Oracle JDK 25 and 27 releases using major-version selectors. Gradle and compilation use Oracle 25 with Java 25 bytecode; automated tests use Oracle 27. The workflows pass the action's resolved installation paths into `ONE_MB_BUILD_JAVA_HOME` and `ONE_MB_TEST_JAVA_HOME` and invoke `scripts/gradle-oracle.sh`, which disables additional JDK downloads. On this Mac, the same launcher discovers installed Oracle JDKs dynamically with `java_home`; patch updates need no path edits.

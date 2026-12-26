@@ -3,6 +3,7 @@ package dev.mrfdev.locatorhud.config;
 import dev.mrfdev.locatorhud.CoordinateCopyFormat;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
 import dev.mrfdev.locatorhud.CoordinatePrecision;
+import dev.mrfdev.locatorhud.FpsDisplay;
 import dev.mrfdev.locatorhud.HudScale;
 import dev.mrfdev.locatorhud.PanelGeometry.Offset;
 import dev.mrfdev.locatorhud.PanelWidth;
@@ -253,6 +254,14 @@ public final class LocatorHudConfig {
         update(settings -> settings.setMainPanelPlacement(corner, offset));
     }
 
+    public void setFpsDisplay(FpsDisplay fpsDisplay) {
+        update(settings -> settings.setFpsDisplay(fpsDisplay));
+    }
+
+    public void setFpsPanelPlacement(HudCorner corner, Offset offset) {
+        update(settings -> settings.setFpsPanelPlacement(corner, offset));
+    }
+
     public void setCoordinateDisplay(CoordinateDisplayMode coordinateDisplay) {
         update(settings -> settings.setCoordinateDisplay(coordinateDisplay));
     }
@@ -345,6 +354,7 @@ public final class LocatorHudConfig {
         update(settings -> {
             settings.setMainPanelPlacement(HudCorner.TOP_LEFT, Offset.ZERO);
             settings.setDetailsPanelPlacement(HudCorner.TOP_RIGHT, Offset.ZERO);
+            settings.resetFpsPanelPlacement();
         });
     }
 

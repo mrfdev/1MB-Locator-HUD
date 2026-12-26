@@ -41,6 +41,7 @@ sourceSets {
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
+        vendor = JvmVendorSpec.ORACLE
     }
     withSourcesJar()
 }
@@ -52,6 +53,10 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.withType(Test).configureEach {
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(27)
+        vendor = JvmVendorSpec.ORACLE
+    }
     useJUnitPlatform()
 }
 

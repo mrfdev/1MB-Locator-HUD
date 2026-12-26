@@ -18,10 +18,17 @@ public final class ConfigScreenLayout {
     }
 
     public static Plan forScreenWidth(int screenWidth) {
+        return forScreenWidth(screenWidth, Style.GROUPED);
+    }
+
+    public static Plan forScreenWidth(int screenWidth, Style style) {
         if (screenWidth < 0) {
             throw new IllegalArgumentException("screenWidth must not be negative");
         }
-        if (screenWidth >= TWO_COLUMN_THRESHOLD) {
+        if (style == null) {
+            throw new NullPointerException("style");
+        }
+        if (style != Style.SINGLE_COLUMN && screenWidth >= TWO_COLUMN_THRESHOLD) {
             return new Plan(true, WIDE_BUTTON_WIDTH, WIDE_BUTTON_WIDTH * 2 + COLUMN_GAP);
         }
         int buttonWidth = Math.max(
@@ -65,6 +72,27 @@ public final class ConfigScreenLayout {
             if (buttonWidth <= 0 || contentWidth <= 0) {
                 throw new IllegalArgumentException("layout widths must be positive");
             }
+        }
+
+        public Plan singleColumn() {
+            return new Plan(false, this.buttonWidth, this.buttonWidth);
+        }
+    }
+
+    public enum Style {
+        GROUPED("value.locatorhud.config_layout.grouped"),
+        PANELS_FIRST("value.locatorhud.config_layout.panels_first"),
+        SECTION_COLUMNS("value.locatorhud.config_layout.section_columns"),
+        SINGLE_COLUMN("value.locatorhud.config_layout.single_column");
+
+        private final String translationKey;
+
+        Style(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return this.translationKey;
         }
     }
 }

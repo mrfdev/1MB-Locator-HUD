@@ -62,16 +62,95 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                 config.setMainPanelMaximumWidth(PanelWidth.AUTO);
                 config.setDetailsPanelMinimumWidth(PanelWidth.AUTO);
                 config.setDetailsPanelMaximumWidth(PanelWidth.AUTO);
+                config.setFpsDisplay(FpsDisplay.OFF);
                 LocatorHudKeyMappings.openSettings(client);
                 require(
                     client.gui.screen() instanceof LocatorHudConfigScreen,
                     "Open-settings action did not show the configuration screen"
                 );
                 LocatorHudConfigScreen screen = (LocatorHudConfigScreen) client.gui.screen();
+                CycleButton<FpsDisplay> fpsButton = findFpsButton(screen);
+                require(fpsButton.getValue() == FpsDisplay.OFF, "FPS did not start Off");
+                for (FpsDisplay expected : List.of(
+                    FpsDisplay.BEFORE_DIRECTION, FpsDisplay.BEFORE_DETAILS,
+                    FpsDisplay.SEPARATE_PANEL, FpsDisplay.OFF
+                )) {
+                    cycleForward(fpsButton, 1);
+                    require(settings.fpsDisplay() == expected, "FPS choice did not persist: " + expected);
+                }
                 LocatorHudKeyMappings.openSettings(client);
                 require(
                     client.gui.screen() == screen,
                     "Open-settings action nested another configuration screen"
+                );
+
+                CycleButton<ConfigScreenLayout.Style> layoutButton = findLayoutButton(screen);
+                require(
+                    layoutButton.getValue() == ConfigScreenLayout.Style.GROUPED,
+                    "Configuration screen did not default to the existing Grouped layout"
+                );
+                require(
+                    layoutButton.getX() == 6 && layoutButton.getY() == 6,
+                    "Layout selector was not positioned in the top-left"
+                );
+                boolean wideLayout = screen.width >= ConfigScreenLayout.TWO_COLUMN_THRESHOLD;
+                if (wideLayout) {
+                    require(
+                        findCoordinateDisplayButton(screen).getY()
+                            > findBooleanButton(screen, "option.locatorhud.enabled").getY(),
+                        "Grouped layout did not keep General ahead of the panel controls"
+                    );
+                }
+
+                cycleForward(layoutButton, 1);
+                layoutButton = findLayoutButton(screen);
+                require(
+                    layoutButton.getValue() == ConfigScreenLayout.Style.PANELS_FIRST,
+                    "Layout selector did not switch to Panels first"
+                );
+                if (wideLayout) {
+                    require(
+                        findCoordinateDisplayButton(screen).getY()
+                            < findBooleanButton(screen, "option.locatorhud.enabled").getY(),
+                        "Panels-first layout did not move panel controls ahead of General"
+                    );
+                }
+
+                cycleForward(layoutButton, 1);
+                layoutButton = findLayoutButton(screen);
+                require(
+                    layoutButton.getValue() == ConfigScreenLayout.Style.SECTION_COLUMNS,
+                    "Layout selector did not switch to Section columns"
+                );
+                if (wideLayout) {
+                    require(
+                        findBooleanButton(screen, "option.locatorhud.enabled").getX()
+                            < findPresetButton(screen).getX(),
+                        "Section-columns layout did not split General and Setup"
+                    );
+                }
+
+                cycleForward(layoutButton, 1);
+                layoutButton = findLayoutButton(screen);
+                require(
+                    layoutButton.getValue() == ConfigScreenLayout.Style.SINGLE_COLUMN,
+                    "Layout selector did not switch to Single column"
+                );
+                if (wideLayout) {
+                    CycleButton<CoordinateDisplayMode> mainControl =
+                        findCoordinateDisplayButton(screen);
+                    CycleButton<TargetNameMode> detailsControl = findTargetNameModeButton(screen);
+                    require(
+                        mainControl.getX() == detailsControl.getX()
+                            && mainControl.getWidth() == detailsControl.getWidth(),
+                        "Single-column layout did not align the panel sections"
+                    );
+                }
+
+                cycleForward(layoutButton, 1);
+                require(
+                    findLayoutButton(screen).getValue() == ConfigScreenLayout.Style.GROUPED,
+                    "Layout selector did not cycle back to Grouped"
                 );
 
                 CycleButton<Boolean> accessibilityButton = findBooleanButton(
@@ -319,6 +398,50 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
     }
 
     @SuppressWarnings("unchecked")
+    private static CycleButton<ConfigScreenLayout.Style> findLayoutButton(Screen screen) {
+        for (GuiEventListener child : descendants(screen)) {
+            if (child instanceof CycleButton<?> cycleButton
+                && cycleButton.getValue() instanceof ConfigScreenLayout.Style) {
+                return (CycleButton<ConfigScreenLayout.Style>) cycleButton;
+            }
+        }
+        throw new AssertionError("Configuration layout selector was unavailable");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static CycleButton<FpsDisplay> findFpsButton(Screen screen) {
+        for (GuiEventListener child : descendants(screen)) {
+            if (child instanceof CycleButton<?> cycleButton
+                && cycleButton.getValue() instanceof FpsDisplay) {
+                return (CycleButton<FpsDisplay>) cycleButton;
+            }
+        }
+        throw new AssertionError("FPS selector was unavailable");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static CycleButton<CoordinateDisplayMode> findCoordinateDisplayButton(Screen screen) {
+        for (GuiEventListener child : descendants(screen)) {
+            if (child instanceof CycleButton<?> cycleButton
+                && cycleButton.getValue() instanceof CoordinateDisplayMode) {
+                return (CycleButton<CoordinateDisplayMode>) cycleButton;
+            }
+        }
+        throw new AssertionError("Coordinate-display control was unavailable");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static CycleButton<TargetNameMode> findTargetNameModeButton(Screen screen) {
+        for (GuiEventListener child : descendants(screen)) {
+            if (child instanceof CycleButton<?> cycleButton
+                && cycleButton.getValue() instanceof TargetNameMode) {
+                return (CycleButton<TargetNameMode>) cycleButton;
+            }
+        }
+        throw new AssertionError("Target-name control was unavailable");
+    }
+
+    @SuppressWarnings("unchecked")
     private static CycleButton<Boolean> findBooleanButton(Screen screen, String optionKey) {
         String prefix = Component.translatable(optionKey).getString() + ": ";
         for (GuiEventListener child : descendants(screen)) {
@@ -361,6 +484,9 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
     }
 
     private static void verifyOptionValueTranslations() {
+        for (FpsDisplay value : FpsDisplay.values()) {
+            requireTranslated(value.translationKey());
+        }
         for (CoordinateDisplayMode value : CoordinateDisplayMode.values()) {
             requireTranslated(value.translationKey());
         }
@@ -414,6 +540,9 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
             }
         }
         for (LocatorHudPreset value : LocatorHudPreset.values()) {
+            requireTranslated(value.translationKey());
+        }
+        for (ConfigScreenLayout.Style value : ConfigScreenLayout.Style.values()) {
             requireTranslated(value.translationKey());
         }
     }

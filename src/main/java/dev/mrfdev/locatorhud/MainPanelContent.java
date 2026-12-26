@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 public final class MainPanelContent {
     private MainPanelContent() {
@@ -17,10 +18,26 @@ public final class MainPanelContent {
         Values values,
         HudLayout layout
     ) {
+        return compose(
+            coordinateDisplay, worldDisplay, directionEnabled, anglesEnabled,
+            values, layout, OptionalInt.empty()
+        );
+    }
+
+    public static HudPanelContent compose(
+        CoordinateDisplayMode coordinateDisplay,
+        WorldNameDisplay worldDisplay,
+        boolean directionEnabled,
+        boolean anglesEnabled,
+        Values values,
+        HudLayout layout,
+        OptionalInt framesPerSecond
+    ) {
         Objects.requireNonNull(coordinateDisplay, "coordinateDisplay");
         Objects.requireNonNull(worldDisplay, "worldDisplay");
         Objects.requireNonNull(values, "values");
         Objects.requireNonNull(layout, "layout");
+        Objects.requireNonNull(framesPerSecond, "framesPerSecond");
 
         List<HudRow> rows = new ArrayList<>();
         if (coordinateDisplay.showsDecimal()) {
@@ -46,7 +63,12 @@ public final class MainPanelContent {
 
         List<ViewRowSegment> viewSegments = ViewRowSegment.forSettings(directionEnabled, anglesEnabled);
         if (!viewSegments.isEmpty()) {
-            rows.add(viewRow(viewSegments, values, layout));
+            HudRow viewRow = viewRow(viewSegments, values, layout);
+            rows.add(framesPerSecond.isPresent()
+                ? FpsHudContent.prefix(viewRow, framesPerSecond.getAsInt())
+                : viewRow);
+        } else if (framesPerSecond.isPresent()) {
+            rows.add(FpsHudContent.row(framesPerSecond.getAsInt()));
         }
         return new HudPanelContent(rows);
     }

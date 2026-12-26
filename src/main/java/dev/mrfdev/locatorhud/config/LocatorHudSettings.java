@@ -3,6 +3,7 @@ package dev.mrfdev.locatorhud.config;
 import dev.mrfdev.locatorhud.CoordinateCopyFormat;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
 import dev.mrfdev.locatorhud.CoordinatePrecision;
+import dev.mrfdev.locatorhud.FpsDisplay;
 import dev.mrfdev.locatorhud.HudScale;
 import dev.mrfdev.locatorhud.PanelGeometry.Offset;
 import dev.mrfdev.locatorhud.PanelPlacementPolicy;
@@ -19,6 +20,11 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
     private boolean accessibilitySettingsEnabled = false;
     private boolean mainPanelEnabled = true;
     private boolean detailsPanelEnabled = true;
+    private FpsDisplay fpsDisplay = FpsDisplay.OFF;
+    private boolean fpsPanelDetached = false;
+    private HudCorner fpsCorner = HudCorner.TOP_RIGHT;
+    private int fpsPanelOffsetX;
+    private int fpsPanelOffsetY;
     private HudCorner corner = HudCorner.TOP_LEFT;
     private int mainPanelOffsetX;
     private int mainPanelOffsetY;
@@ -110,6 +116,41 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
 
     public HudCorner corner() {
         return this.corner;
+    }
+
+    public FpsDisplay fpsDisplay() {
+        return this.fpsDisplay;
+    }
+
+    void setFpsDisplay(FpsDisplay fpsDisplay) {
+        this.fpsDisplay = fpsDisplay != null ? fpsDisplay : FpsDisplay.OFF;
+    }
+
+    public boolean fpsPanelDetached() {
+        return this.fpsPanelDetached;
+    }
+
+    public HudCorner fpsCorner() {
+        return this.fpsCorner;
+    }
+
+    public Offset fpsPanelOffset() {
+        return new Offset(this.fpsPanelOffsetX, this.fpsPanelOffsetY);
+    }
+
+    void setFpsPanelPlacement(HudCorner corner, Offset offset) {
+        this.fpsCorner = Objects.requireNonNull(corner, "corner");
+        Offset clamped = PanelPlacementPolicy.clampOffset(offset);
+        this.fpsPanelOffsetX = clamped.x();
+        this.fpsPanelOffsetY = clamped.y();
+        this.fpsPanelDetached = true;
+    }
+
+    void resetFpsPanelPlacement() {
+        this.fpsPanelDetached = false;
+        this.fpsCorner = HudCorner.TOP_RIGHT;
+        this.fpsPanelOffsetX = 0;
+        this.fpsPanelOffsetY = 0;
     }
 
     void setCorner(HudCorner corner) {
@@ -434,6 +475,11 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
         this.accessibilitySettingsEnabled = source.accessibilitySettingsEnabled;
         this.mainPanelEnabled = source.mainPanelEnabled;
         this.detailsPanelEnabled = source.detailsPanelEnabled;
+        this.fpsDisplay = source.fpsDisplay;
+        this.fpsPanelDetached = source.fpsPanelDetached;
+        this.fpsCorner = source.fpsCorner;
+        this.fpsPanelOffsetX = source.fpsPanelOffsetX;
+        this.fpsPanelOffsetY = source.fpsPanelOffsetY;
         this.corner = source.corner;
         this.mainPanelOffsetX = source.mainPanelOffsetX;
         this.mainPanelOffsetY = source.mainPanelOffsetY;
@@ -476,6 +522,15 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
     }
 
     void validate() {
+        if (this.fpsDisplay == null) {
+            this.fpsDisplay = FpsDisplay.OFF;
+        }
+        if (this.fpsCorner == null) {
+            resetFpsPanelPlacement();
+        }
+        Offset fpsOffset = PanelPlacementPolicy.clampOffset(fpsPanelOffset());
+        this.fpsPanelOffsetX = fpsOffset.x();
+        this.fpsPanelOffsetY = fpsOffset.y();
         if (this.corner == null) {
             this.corner = HudCorner.TOP_LEFT;
         }

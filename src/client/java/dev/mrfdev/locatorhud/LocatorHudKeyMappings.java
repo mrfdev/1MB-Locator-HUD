@@ -49,7 +49,7 @@ final class LocatorHudKeyMappings {
     ) {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping(
             translationKey,
-            InputConstants.Type.KEYSYM,
+            InputConstants.Type.KEYBOARD,
             defaultKey,
             category
         ));

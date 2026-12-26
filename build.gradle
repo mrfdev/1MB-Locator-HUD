@@ -32,6 +32,7 @@ repositories {
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
+    toolchain.vendor = JvmVendorSpec.ORACLE
     withSourcesJar()
 }
 
@@ -44,6 +45,10 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.withType(Test).configureEach {
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(27)
+        vendor = JvmVendorSpec.ORACLE
+    }
     useJUnitPlatform()
 }
 
@@ -91,6 +96,22 @@ dependencies {
 processResources {
     def resourceProperties = [
         version: project.version.toString(),
+        loader_version: project.loader_version.toString(),
+        minecraft_version: project.minecraft_version.toString(),
+        modmenu_version: project.modmenu_version.toString(),
+        fabric_api_version: project.fabric_api_version.toString()
+    ]
+    inputs.properties resourceProperties
+
+    filesMatching('fabric.mod.json') {
+        expand resourceProperties
+    }
+}
+
+processGametestResources {
+    def resourceProperties = [
+        loader_version: project.loader_version.toString(),
+        minecraft_version: project.minecraft_version.toString(),
         fabric_api_version: project.fabric_api_version.toString()
     ]
     inputs.properties resourceProperties
@@ -489,4 +510,12 @@ tasks.named('check') {
     dependsOn tasks.named('verifyReleaseJar')
     dependsOn tasks.named('verifyClientOnlyPolicy')
     dependsOn tasks.named('verifyPinnedWorkflowActions')
+}
+
+// Production client smoke tasks fork their own JVM instead of Gradle Test/JavaExec.
+tasks.withType(ClientProductionRunTask).configureEach {
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(27)
+        vendor = JvmVendorSpec.ORACLE
+    }
 }

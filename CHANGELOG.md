@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.57.0 — in development
+
+- Added default-off FPS placement choices: before the direction, before the first details row, or in a separate draggable panel. Inline values use `FPS: 123 | …`; the separate box shares the details styling, starts immediately to its left, and wraps above it on narrow screens.
+- Save FPS placement with the current configuration and Saved setup. Reset positions docks the separate FPS box beside details again; FPS remains available under reduced debug information.
+- Ported the Fabric client to Minecraft 26.3 with Fabric Loader 0.19.5, Fabric API 0.161.0+26.3, optional Mod Menu 21.0.0, Loom 1.17.21, and Gradle 9.6.0 on Java 25.
+- Updated keyboard registration for Minecraft 26.3's SDL input API while retaining F7, F8, and the initially unbound settings action.
+- Generate production and smoke-test dependency declarations from the pinned build versions so the test client targets the same Minecraft and Fabric versions as the release JAR.
+- Includes the configuration layouts from the unreleased 1.56.0 work below. The optional Paper bridge remains on its separately verified Paper 26.2 target.
+
+## 1.56.0 — unreleased Minecraft 26.2 development
+
+- Added a top-left configuration layout selector that keeps the existing Grouped arrangement and offers Panels first, independent Section columns, and Single column alternatives without changing any HUD setting values.
+- Kept every layout responsive: multi-column arrangements collapse to the established readable single-column fallback when the window is too narrow.
+
 ## 1.55.0 — Snapshot Public Beta 5
 
 - Published 1.55.0 as the fifth public beta after the clean build, optional bridge build, and production-client startup checks passed. This remains a prerelease for broader player testing.
