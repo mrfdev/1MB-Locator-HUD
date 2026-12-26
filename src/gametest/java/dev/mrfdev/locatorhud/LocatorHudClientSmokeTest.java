@@ -1,5 +1,7 @@
 package dev.mrfdev.locatorhud;
 
+import com.terraformersmc.modmenu.ModMenu;
+import com.terraformersmc.modmenu.api.ModMenuApi;
 import dev.mrfdev.locatorhud.config.BackgroundOpacity;
 import dev.mrfdev.locatorhud.config.ColorPalette;
 import dev.mrfdev.locatorhud.config.HudCorner;
@@ -56,6 +58,10 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                 "Empty fluid produced a target");
             Screen previousScreen = client.gui.screen();
             try {
+                if (actualModMenu) {
+                    verifyModMenuSettings(client, previousScreen);
+                    client.gui.setScreen(previousScreen);
+                }
                 KeyMapping settingsKey = KeyMapping.get("key.locatorhud.open_settings");
                 require(settingsKey != null, "Open-settings key mapping was not registered");
                 require(settingsKey.isUnbound(), "Open-settings key did not default to unbound");
@@ -248,6 +254,18 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                 client.gui.setScreen(previousScreen);
             }
         });
+    }
+
+    private static void verifyModMenuSettings(Minecraft client, Screen parent) {
+        Screen mods = ModMenuApi.createModsScreen(parent);
+        client.gui.setScreen(mods);
+        require(ModMenu.hasConfigScreen("locatorhud"), "Mod Menu did not discover HUD settings");
+        Screen settings = ModMenu.getConfigScreen("locatorhud", mods);
+        require(settings instanceof LocatorHudConfigScreen, "Mod Menu returned the wrong screen");
+        client.gui.setScreen(settings);
+        findLayoutButton(settings);
+        settings.onClose();
+        require(client.gui.screen() == mods, "Closing HUD settings did not return to Mod Menu");
     }
 
     private static void verifyFluidTarget(FlowingFluid fluid, String name) {

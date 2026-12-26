@@ -1,8 +1,8 @@
 # Roadmap
 
-The current public release is 1.55.0 — Snapshot Public Beta 5. This tested prerelease remains open for broader player testing.
+The current public release is 1.58.0 — Snapshot Public Beta 6 for Minecraft 26.4.1. This prerelease is open for broader player testing.
 
-The current development version is 1.58.0 for Minecraft 26.4.1. The 1.57.0 development build for 26.3 is preserved at `snapshot-26.3-1.57.0`.
+The 1.57.0 development build for 26.3 is preserved at `snapshot-26.3-1.57.0`.
 
 This roadmap records both accepted work and explicit non-goals. Ordinary HUD functionality must remain standalone, client-only, backward compatible, and free of telemetry. The only approved custom exchange is the bounded, authenticated CMI capability below; it must be absent on every non-approved server.
 

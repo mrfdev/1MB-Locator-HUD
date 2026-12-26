@@ -8,11 +8,10 @@ The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Jav
 
 ## Release status
 
-- **Current release:** [1MB Locator HUD 1.55.0 — Snapshot Public Beta 5](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.55.0), published as a tested prerelease for broader player testing.
-- **In development:** 1.58.0 for Minecraft 26.4.1, including the FPS and layout options from the [26.3 checkpoint](https://github.com/mrfdev/1MB-Locator-HUD/tree/snapshot-26.3-1.57.0).
-- **Previous beta:** [1MB Locator HUD 1.47.0 — Snapshot Public Beta 4](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.47.0).
+- **Current release:** [1MB Locator HUD 1.58.0 — Snapshot Public Beta 6](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.58.0) for Minecraft 26.4.1.
+- **Previous beta:** [1MB Locator HUD 1.55.0 — Snapshot Public Beta 5](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.55.0) for Minecraft 26.2.
 
-The feature, configuration, requirements, and build references below track the unreleased 1.58.0 development source for Minecraft 26.4.1. The published 1.55.0 Snapshot Public Beta 5 is for Minecraft 26.2 and cannot be installed on 26.4.1. Please report beta feedback and problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
+Beta 6 includes the FPS and settings layout options from the [26.3 development checkpoint](https://github.com/mrfdev/1MB-Locator-HUD/tree/snapshot-26.3-1.57.0). Please report problems through the [issue tracker](https://github.com/mrfdev/1MB-Locator-HUD/issues).
 
 ## Features
 
@@ -42,16 +41,16 @@ The feature, configuration, requirements, and build references below track the u
 - Minecraft Java Edition 26.4.1
 - Java 25
 - [Fabric Loader 0.20.1 or newer](https://fabricmc.net/)
-- [Fabric API 0.170.1+26.4.1 or a newer compatible 26.4.1 build](https://modrinth.com/mod/fabric-api)
-- [Mod Menu 22.0.0-rc.3 for 26.4.1](https://modrinth.com/mod/modmenu) is optional and currently a release candidate
+- [Fabric API 0.170.1+26.4.1 or a newer compatible 26.4.1 build](https://modrinth.com/mod/fabric-api/version/0.170.1%2B26.4.1)
+- [Mod Menu 22.0.0-rc.3 for 26.4.1](https://modrinth.com/mod/modmenu/version/22.0.0-rc.3) is optional and currently a release candidate
 
-## Installing the Minecraft 26.4.1 development build
+## Installing Snapshot Public Beta 6 (Minecraft 26.4.1)
 
-1. Back up your 26.3 worlds, settings and mods. Use a separate game directory for the new launcher profile if possible. Profiles with the same game directory share all three.
-2. Install Fabric Loader 0.20.1 for Minecraft 26.4.1 and build the mod with `./scripts/gradle-oracle.sh clean build`.
-3. Start with only `build/libs/1MB-Locator-HUD-1.58.0.jar` and Fabric API 0.170.1+26.4.1 in the active `mods/` directory.
-4. Launch the 26.4.1 Fabric profile and test in a new world. Optionally add Mod Menu 22.0.0-rc.3 and other mods verified for 26.4.1.
-5. To roll back a shared directory, quit Minecraft, move the 26.4.1 JARs aside and restore the complete 26.3 mod set, including its Fabric API. Use the 26.3 profile and pre-upgrade world copies.
+1. Close Minecraft and back up your worlds, settings and mods. Launcher profiles that share a game directory also share these files.
+2. Install [Fabric Loader](https://fabricmc.net/use/installer/) 0.20.1 or newer for Minecraft 26.4.1.
+3. Put [`1MB-Locator-HUD-1.58.0.jar`](https://github.com/mrfdev/1MB-Locator-HUD/releases/download/v1.58.0/1MB-Locator-HUD-1.58.0.jar) and [Fabric API for 26.4.1](https://modrinth.com/mod/fabric-api/version/0.170.1%2B26.4.1) in the profile's `mods/` folder. Move older versions and incompatible mods aside.
+4. Optionally add [Mod Menu](https://modrinth.com/mod/modmenu/version/22.0.0-rc.3) to open settings from **Mods → 1MB Locator HUD → Configure**. You can also bind **Open Locator HUD settings** under **Controls → Key Binds**.
+5. Launch the 26.4.1 Fabric profile and test in a new world. To roll back a shared directory, quit Minecraft, move the new JARs aside and restore the old mod set, including its Fabric API. Open pre-upgrade world copies with the older profile.
 
 The separate Paper bridge remains on Paper 26.2. This client port does not establish bridge compatibility with newer Paper versions.
 

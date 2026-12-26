@@ -1,7 +1,9 @@
 # Changelog
 
-## 1.58.0 — in development
+## 1.58.0 — Snapshot Public Beta 6
 
+- Added optional FPS display in either HUD panel or in a separate draggable box. FPS starts off. The settings screen now offers four layouts.
+- Added a client test for opening Locator HUD settings through Mod Menu and returning to the Mods list.
 - Ported the Fabric client to Minecraft 26.4.1 with Fabric Loader 0.20.1, Fabric API 0.170.1+26.4.1, Loom 1.19.7 and optional Mod Menu 22.0.0-rc.3. The Paper bridge target remains 26.2.
 - Updated HUD rendering, the panel editor and settings screen scrolling for the new client APIs. Preserved the existing configuration and FPS layout options.
 - Updated crosshair labels for the unified fluid types and added client checks for still water, flowing water, still lava, flowing lava and empty fluid.
