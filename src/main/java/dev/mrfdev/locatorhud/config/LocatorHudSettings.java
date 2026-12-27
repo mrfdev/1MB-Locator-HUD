@@ -1,5 +1,7 @@
 package dev.mrfdev.locatorhud.config;
 
+import dev.mrfdev.locatorhud.ConfigOption;
+import dev.mrfdev.locatorhud.ConfigScreenLayout;
 import dev.mrfdev.locatorhud.CoordinateCopyFormat;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
 import dev.mrfdev.locatorhud.CoordinatePrecision;
@@ -16,6 +18,8 @@ import dev.mrfdev.locatorhud.WorldNameDisplay;
 import java.util.Objects;
 
 public final class LocatorHudSettings implements LocatorHudSettingsView {
+    private ConfigScreenLayout.Style configLayout = ConfigScreenLayout.Style.TABBED;
+    private ConfigOption.Tab configTab = ConfigOption.Tab.GENERAL;
     private boolean enabled = true;
     private boolean accessibilitySettingsEnabled = false;
     private boolean mainPanelEnabled = true;
@@ -79,6 +83,22 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
         LocatorHudSettings copy = new LocatorHudSettings();
         copy.replaceWith(this);
         return copy;
+    }
+
+    public ConfigScreenLayout.Style configLayout() {
+        return this.configLayout;
+    }
+
+    void setConfigLayout(ConfigScreenLayout.Style layout) {
+        this.configLayout = Objects.requireNonNullElse(layout, ConfigScreenLayout.Style.TABBED);
+    }
+
+    public ConfigOption.Tab configTab() {
+        return this.configTab;
+    }
+
+    void setConfigTab(ConfigOption.Tab tab) {
+        this.configTab = Objects.requireNonNullElse(tab, ConfigOption.Tab.GENERAL);
     }
 
     public boolean enabled() {
@@ -471,6 +491,8 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
 
     void replaceWith(LocatorHudSettings source) {
         Objects.requireNonNull(source, "source");
+        this.configLayout = source.configLayout;
+        this.configTab = source.configTab;
         this.enabled = source.enabled;
         this.accessibilitySettingsEnabled = source.accessibilitySettingsEnabled;
         this.mainPanelEnabled = source.mainPanelEnabled;
@@ -522,6 +544,8 @@ public final class LocatorHudSettings implements LocatorHudSettingsView {
     }
 
     void validate() {
+        setConfigLayout(this.configLayout);
+        setConfigTab(this.configTab);
         if (this.fpsDisplay == null) {
             this.fpsDisplay = FpsDisplay.OFF;
         }

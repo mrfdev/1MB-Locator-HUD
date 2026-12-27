@@ -45,6 +45,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.withType(Test).configureEach {
+    inputs.file('src/client/resources/assets/locatorhud/lang/en_us.json')
     javaLauncher = javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(27)
         vendor = JvmVendorSpec.ORACLE
@@ -195,6 +196,7 @@ tasks.register('verifyReleaseJar') {
                 'message',
                 'screen',
                 'section',
+                'tab',
                 'option',
                 'value',
                 'hud',

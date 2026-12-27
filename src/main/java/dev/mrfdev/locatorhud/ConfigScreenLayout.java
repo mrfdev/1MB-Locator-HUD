@@ -5,6 +5,7 @@ import java.util.List;
 
 public final class ConfigScreenLayout {
     public static final int WIDE_BUTTON_WIDTH = 240;
+    private static final int MINIMUM_TABBED_CONTROL_WIDTH = 184;
     public static final int MAXIMUM_SINGLE_COLUMN_WIDTH = 320;
     public static final int COLUMN_GAP = 8;
     public static final int SCROLLBAR_RESERVE = 28;
@@ -18,7 +19,7 @@ public final class ConfigScreenLayout {
     }
 
     public static Plan forScreenWidth(int screenWidth) {
-        return forScreenWidth(screenWidth, Style.GROUPED);
+        return forScreenWidth(screenWidth, Style.TABBED);
     }
 
     public static Plan forScreenWidth(int screenWidth, Style style) {
@@ -28,18 +29,26 @@ public final class ConfigScreenLayout {
         if (style == null) {
             throw new NullPointerException("style");
         }
-        if (style != Style.SINGLE_COLUMN && screenWidth >= TWO_COLUMN_THRESHOLD) {
-            return new Plan(true, WIDE_BUTTON_WIDTH, WIDE_BUTTON_WIDTH * 2 + COLUMN_GAP);
+        int available = screenWidth - SCROLLBAR_RESERVE - OUTER_MARGIN;
+        int minimum = style == Style.TABBED ? MINIMUM_TABBED_CONTROL_WIDTH : WIDE_BUTTON_WIDTH;
+        if (style != Style.SINGLE_COLUMN && available >= minimum * 2 + COLUMN_GAP) {
+            int width = Math.min(WIDE_BUTTON_WIDTH, (available - COLUMN_GAP) / 2);
+            return new Plan(true, width, width * 2 + COLUMN_GAP);
         }
         int buttonWidth = Math.max(
             1,
-            Math.min(MAXIMUM_SINGLE_COLUMN_WIDTH, screenWidth - SCROLLBAR_RESERVE - OUTER_MARGIN)
+            Math.min(MAXIMUM_SINGLE_COLUMN_WIDTH, available)
         );
         return new Plan(false, buttonWidth, buttonWidth);
     }
 
     public static boolean pairsPanelSliders(int panelWidth) {
         return panelWidth >= WIDE_BUTTON_WIDTH;
+    }
+
+    public static int tabColumns(int availableWidth) {
+        int tabs = ConfigOption.Tab.values().length;
+        return availableWidth >= tabs * 50 ? tabs : tabs / 2;
     }
 
     public static List<Integer> equalColumnWidths(int totalWidth, int columns, int gap) {
@@ -83,7 +92,8 @@ public final class ConfigScreenLayout {
         GROUPED("value.locatorhud.config_layout.grouped"),
         PANELS_FIRST("value.locatorhud.config_layout.panels_first"),
         SECTION_COLUMNS("value.locatorhud.config_layout.section_columns"),
-        SINGLE_COLUMN("value.locatorhud.config_layout.single_column");
+        SINGLE_COLUMN("value.locatorhud.config_layout.single_column"),
+        TABBED("value.locatorhud.config_layout.tabbed");
 
         private final String translationKey;
 

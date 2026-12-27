@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.mrfdev.locatorhud.ConfigOption;
+import dev.mrfdev.locatorhud.ConfigScreenLayout;
 import dev.mrfdev.locatorhud.CoordinateCopyFormat;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
 import dev.mrfdev.locatorhud.CoordinatePrecision;
@@ -41,6 +43,8 @@ final class LocatorHudConfigStoreTest {
         assertTrue(result.requiresWriteBack());
         assertFalse(Files.exists(path));
         assertEquals(2, LocatorHudConfigStore.CURRENT_SCHEMA_VERSION);
+        assertSame(ConfigScreenLayout.Style.TABBED, result.settings().configLayout());
+        assertSame(ConfigOption.Tab.GENERAL, result.settings().configTab());
         assertTrue(result.settings().enabled());
         assertFalse(result.settings().accessibilitySettingsEnabled());
         assertFalse(result.settings().coordinateLensEnabled());
@@ -58,6 +62,20 @@ final class LocatorHudConfigStoreTest {
         assertEquals(Offset.ZERO, result.settings().detailsPanelOffset());
         assertEquals(PanelWidthLimits.AUTOMATIC, result.settings().mainPanelWidthLimits());
         assertEquals(PanelWidthLimits.AUTOMATIC, result.settings().detailsPanelWidthLimits());
+    }
+
+    @Test
+    void remembersTheLastTabEvenWhileUsingAnotherLayout() {
+        LocatorHudConfigStore store = new LocatorHudConfigStore(this.temporaryDirectory.resolve("locator-hud.json"));
+        LocatorHudSettings settings = LocatorHudSettings.defaults();
+        settings.setConfigTab(ConfigOption.Tab.TARGETS);
+        for (ConfigScreenLayout.Style layout : ConfigScreenLayout.Style.values()) {
+            settings.setConfigLayout(layout);
+            assertTrue(store.save(settings).wasSaved());
+            settings = store.load().settings();
+            assertSame(layout, settings.configLayout());
+            assertSame(ConfigOption.Tab.TARGETS, settings.configTab());
+        }
     }
 
     @Test
@@ -161,6 +179,8 @@ final class LocatorHudConfigStoreTest {
 
         assertSame(LocatorHudConfigStore.LoadStatus.MIGRATED, migrated.status());
         assertTrue(migrated.requiresWriteBack());
+        assertSame(ConfigScreenLayout.Style.TABBED, migrated.settings().configLayout());
+        assertSame(ConfigOption.Tab.GENERAL, migrated.settings().configTab());
         assertFalse(migrated.settings().enabled());
         assertTrue(migrated.settings().mainPanelEnabled());
         assertTrue(migrated.settings().viewDirectionEnabled());
@@ -213,6 +233,8 @@ final class LocatorHudConfigStoreTest {
             {
               "schemaVersion": 2,
               "enabled": false,
+              "configLayout": "NOT_A_LAYOUT",
+              "configTab": "NOT_A_TAB",
               "corner": "NOT_A_CORNER",
               "coordinateDisplay": "NOT_A_MODE",
               "coordinateCopyFormat": "NOT_A_MODE",
@@ -231,6 +253,8 @@ final class LocatorHudConfigStoreTest {
 
         assertSame(LocatorHudConfigStore.LoadStatus.LOADED, result.status());
         assertFalse(result.settings().enabled());
+        assertSame(ConfigScreenLayout.Style.TABBED, result.settings().configLayout());
+        assertSame(ConfigOption.Tab.GENERAL, result.settings().configTab());
         assertSame(HudCorner.TOP_LEFT, result.settings().corner());
         assertSame(CoordinateDisplayMode.DECIMAL_ONLY, result.settings().coordinateDisplay());
         assertSame(CoordinateCopyFormat.PLAIN, result.settings().coordinateCopyFormat());

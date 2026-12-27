@@ -24,7 +24,7 @@ final class ConfigScreenLayoutTest {
     @Test
     void fallsBackToAWiderSingleColumnBelowTheThreshold() {
         ConfigScreenLayout.Plan nearThreshold = ConfigScreenLayout.forScreenWidth(
-            ConfigScreenLayout.TWO_COLUMN_THRESHOLD - 1
+            ConfigScreenLayout.TWO_COLUMN_THRESHOLD - 1, Style.GROUPED
         );
         ConfigScreenLayout.Plan normalGui = ConfigScreenLayout.forScreenWidth(320);
         ConfigScreenLayout.Plan narrowGui = ConfigScreenLayout.forScreenWidth(240);
@@ -37,7 +37,7 @@ final class ConfigScreenLayoutTest {
 
     @Test
     void keepsTheRequestedWideLayoutPolicyWhileSingleColumnStaysReadable() {
-        for (Style style : List.of(Style.GROUPED, Style.PANELS_FIRST, Style.SECTION_COLUMNS)) {
+        for (Style style : List.of(Style.GROUPED, Style.PANELS_FIRST, Style.SECTION_COLUMNS, Style.TABBED)) {
             ConfigScreenLayout.Plan plan = ConfigScreenLayout.forScreenWidth(
                 ConfigScreenLayout.TWO_COLUMN_THRESHOLD,
                 style
@@ -55,6 +55,24 @@ final class ConfigScreenLayoutTest {
         assertFalse(singleColumn.twoColumns());
         assertEquals(320, singleColumn.buttonWidth());
         assertEquals(320, singleColumn.contentWidth());
+    }
+
+    @Test
+    void tabbedViewFitsTwoFullLabelsInTheDefaultClientWindow() {
+        assertEquals(ConfigScreenLayout.forScreenWidth(427, Style.TABBED), ConfigScreenLayout.forScreenWidth(427));
+        assertEquals(new ConfigScreenLayout.Plan(true, 189, 386),
+            ConfigScreenLayout.forScreenWidth(427, Style.TABBED));
+        assertFalse(ConfigScreenLayout.forScreenWidth(427, Style.GROUPED).twoColumns());
+        assertFalse(ConfigScreenLayout.forScreenWidth(415, Style.TABBED).twoColumns());
+        assertTrue(ConfigScreenLayout.forScreenWidth(416, Style.TABBED).twoColumns());
+    }
+
+    @Test
+    void tabsWrapIntoTwoRowsInsteadOfCrowdingNarrowScreens() {
+        assertEquals(6, ConfigScreenLayout.tabColumns(308));
+        assertEquals(6, ConfigScreenLayout.tabColumns(300));
+        assertEquals(3, ConfigScreenLayout.tabColumns(299));
+        assertEquals(3, ConfigScreenLayout.tabColumns(228));
     }
 
     @Test

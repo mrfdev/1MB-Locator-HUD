@@ -1,5 +1,7 @@
 package dev.mrfdev.locatorhud.config;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.mrfdev.locatorhud.ConfigOption;
 import dev.mrfdev.locatorhud.ConfigScreenLayout;
 import dev.mrfdev.locatorhud.CoordinateCopyFormat;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
@@ -10,14 +12,15 @@ import dev.mrfdev.locatorhud.HudScale;
 import dev.mrfdev.locatorhud.LocatorHudClient;
 import dev.mrfdev.locatorhud.PanelGeometry;
 import dev.mrfdev.locatorhud.PanelWidth;
-import dev.mrfdev.locatorhud.PanelWidthLimits;
 import dev.mrfdev.locatorhud.TargetNameMode;
 import dev.mrfdev.locatorhud.ViewAnglePrecision;
 import dev.mrfdev.locatorhud.ViewDirectionDisplay;
 import dev.mrfdev.locatorhud.WorldNameDisplay;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -31,6 +34,7 @@ import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.layouts.GridLayout;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
+import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -67,16 +71,15 @@ public final class LocatorHudConfigScreen extends Screen {
 
     private final Screen parent;
     private LocatorHudPreset selectedPreset = LocatorHudPreset.MINIMAL;
-    private ConfigScreenLayout.Style buttonLayout = ConfigScreenLayout.Style.GROUPED;
     private LocatorHudConfig config;
     private LocatorHudSettingsView settings;
     private CycleButton<CoordinatePrecision> precisionButton;
     private CycleButton<ViewAnglePrecision> anglePrecisionButton;
-    private CycleButton<Boolean> panelShadowButton;
+    private AbstractWidget panelShadowButton;
     private Button saveSetupButton;
     private Button restoreSetupButton;
-    private PanelWidthControls mainWidthControls;
-    private PanelWidthControls detailsWidthControls;
+    private final Map<ConfigOption, CycleButton<PanelWidth>> widthButtons = new EnumMap<>(ConfigOption.class);
+    private TabbedConfigLayout tabs;
 
     public LocatorHudConfigScreen(Screen parent) {
         super(Component.translatable("screen.locatorhud.title"));
@@ -89,22 +92,34 @@ public final class LocatorHudConfigScreen extends Screen {
         this.settings = this.config.settingsView();
         ConfigScreenLayout.Plan plan = ConfigScreenLayout.forScreenWidth(
             this.width,
-            this.buttonLayout
+            this.settings.configLayout()
         );
         HeaderAndFooterLayout screenLayout = new HeaderAndFooterLayout(this);
-        screenLayout.addTitleHeader(this.title, this.font);
-
-        LinearLayout content = buildContent(this.config, plan);
-        ScrollableLayout scrolling = new ScrollableLayout(
-            this.minecraft,
-            content,
-            Math.max(1, screenLayout.getContentHeight())
-        );
-        scrolling.setMinWidth(plan.contentWidth());
-        screenLayout.addToContents(scrolling);
+        addRenderableWidget(buildLayoutButton());
+        if (this.settings.configLayout() == ConfigScreenLayout.Style.TABBED) {
+            if (this.tabs == null) {
+                this.tabs = new TabbedConfigLayout(this.config);
+            }
+            this.tabs.build(this.minecraft, this.title, screenLayout, plan,
+                searchButton(52, "button.locatorhud.clear_search", this::clearSearch),
+                option -> control(option, plan.buttonWidth(), false));
+        } else {
+            this.tabs = null;
+            screenLayout.addTitleHeader(this.title, this.font);
+            int width = Math.min(90, headerButtonSpace());
+            Button search = searchButton(width, "button.locatorhud.search", this::focusSearch);
+            search.setPosition(this.width - HEADER_CONTROL_MARGIN - width, HEADER_CONTROL_MARGIN);
+            addRenderableWidget(withTooltip(search, "tooltip.locatorhud.search"));
+            ScrollableLayout scrolling = new ScrollableLayout(
+                this.minecraft,
+                buildContent(plan),
+                Math.max(1, screenLayout.getContentHeight())
+            );
+            scrolling.setMinWidth(plan.contentWidth());
+            screenLayout.addToContents(scrolling);
+        }
         screenLayout.addToFooter(buildFooter(this.config));
         screenLayout.arrangeElements();
-        addRenderableWidget(buildLayoutButton());
         screenLayout.visitWidgets(this::addRenderableWidget);
         refreshControlStates();
     }
@@ -129,17 +144,17 @@ public final class LocatorHudConfigScreen extends Screen {
         return super.getUsageNarration();
     }
 
-    private LinearLayout buildContent(LocatorHudConfig config, ConfigScreenLayout.Plan plan) {
-        return switch (this.buttonLayout) {
-            case GROUPED -> buildGroupedContent(config, plan, false);
-            case PANELS_FIRST -> buildGroupedContent(config, plan, true);
-            case SECTION_COLUMNS -> buildSectionColumnsContent(config, plan);
-            case SINGLE_COLUMN -> buildSingleColumnContent(config, plan);
+    private LinearLayout buildContent(ConfigScreenLayout.Plan plan) {
+        return switch (this.settings.configLayout()) {
+            case GROUPED -> buildGroupedContent(plan, false);
+            case PANELS_FIRST -> buildGroupedContent(plan, true);
+            case SECTION_COLUMNS -> buildSectionColumnsContent(plan);
+            case SINGLE_COLUMN -> buildSingleColumnContent(plan);
+            case TABBED -> throw new IllegalStateException("Tabbed layout has its own header");
         };
     }
 
     private LinearLayout buildGroupedContent(
-        LocatorHudConfig config,
         ConfigScreenLayout.Plan plan,
         boolean panelsFirst
     ) {
@@ -147,48 +162,47 @@ public final class LocatorHudConfigScreen extends Screen {
         content.defaultCellSetting().alignHorizontallyCenter();
 
         if (plan.twoColumns()) {
-            LinearLayout panelRow = buildPanelRow(config, plan.buttonWidth());
+            LinearLayout panelRow = buildPanelRow(plan.buttonWidth());
             if (panelsFirst) {
                 content.addChild(panelRow);
             }
-            content.addChild(buildGlobalSection(config, plan));
-            content.addChild(buildSetupSection(config, plan));
+            content.addChild(buildGlobalSection(plan));
+            content.addChild(buildSetupSection(plan));
             if (!panelsFirst) {
                 content.addChild(panelRow);
             }
         } else {
             if (panelsFirst) {
-                content.addChild(buildMainSection(config, plan.buttonWidth()));
-                content.addChild(buildDetailsSection(config, plan.buttonWidth()));
+                content.addChild(buildMainSection(plan.buttonWidth()));
+                content.addChild(buildDetailsSection(plan.buttonWidth()));
             }
-            content.addChild(buildGlobalSection(config, plan));
-            content.addChild(buildSetupSection(config, plan));
+            content.addChild(buildGlobalSection(plan));
+            content.addChild(buildSetupSection(plan));
             if (!panelsFirst) {
-                content.addChild(buildMainSection(config, plan.buttonWidth()));
-                content.addChild(buildDetailsSection(config, plan.buttonWidth()));
+                content.addChild(buildMainSection(plan.buttonWidth()));
+                content.addChild(buildDetailsSection(plan.buttonWidth()));
             }
         }
         return content;
     }
 
     private LinearLayout buildSectionColumnsContent(
-        LocatorHudConfig config,
         ConfigScreenLayout.Plan plan
     ) {
         if (!plan.twoColumns()) {
-            return buildSingleColumnContent(config, plan);
+            return buildSingleColumnContent(plan);
         }
 
         ConfigScreenLayout.Plan columnPlan = plan.singleColumn();
         LinearLayout leftColumn = LinearLayout.vertical().spacing(SECTION_SPACING);
         leftColumn.defaultCellSetting().alignHorizontallyCenter();
-        leftColumn.addChild(buildGlobalSection(config, columnPlan));
-        leftColumn.addChild(buildMainSection(config, columnPlan.buttonWidth()));
+        leftColumn.addChild(buildGlobalSection(columnPlan));
+        leftColumn.addChild(buildMainSection(columnPlan.buttonWidth()));
 
         LinearLayout rightColumn = LinearLayout.vertical().spacing(SECTION_SPACING);
         rightColumn.defaultCellSetting().alignHorizontallyCenter();
-        rightColumn.addChild(buildSetupSection(config, columnPlan));
-        rightColumn.addChild(buildDetailsSection(config, columnPlan.buttonWidth()));
+        rightColumn.addChild(buildSetupSection(columnPlan));
+        rightColumn.addChild(buildDetailsSection(columnPlan.buttonWidth()));
 
         LinearLayout content = LinearLayout.horizontal().spacing(ConfigScreenLayout.COLUMN_GAP);
         content.defaultCellSetting().alignVerticallyTop();
@@ -198,46 +212,45 @@ public final class LocatorHudConfigScreen extends Screen {
     }
 
     private LinearLayout buildSingleColumnContent(
-        LocatorHudConfig config,
         ConfigScreenLayout.Plan plan
     ) {
         ConfigScreenLayout.Plan columnPlan = plan.singleColumn();
         LinearLayout content = LinearLayout.vertical().spacing(SECTION_SPACING);
         content.defaultCellSetting().alignHorizontallyCenter();
-        content.addChild(buildGlobalSection(config, columnPlan));
-        content.addChild(buildSetupSection(config, columnPlan));
-        content.addChild(buildMainSection(config, columnPlan.buttonWidth()));
-        content.addChild(buildDetailsSection(config, columnPlan.buttonWidth()));
+        content.addChild(buildGlobalSection(columnPlan));
+        content.addChild(buildSetupSection(columnPlan));
+        content.addChild(buildMainSection(columnPlan.buttonWidth()));
+        content.addChild(buildDetailsSection(columnPlan.buttonWidth()));
         return content;
     }
 
-    private LinearLayout buildPanelRow(LocatorHudConfig config, int panelWidth) {
+    private LinearLayout buildPanelRow(int panelWidth) {
         LinearLayout panelRow = LinearLayout.horizontal().spacing(ConfigScreenLayout.COLUMN_GAP);
         panelRow.defaultCellSetting().alignVerticallyTop();
-        panelRow.addChild(buildMainSection(config, panelWidth));
-        panelRow.addChild(buildDetailsSection(config, panelWidth));
+        panelRow.addChild(buildMainSection(panelWidth));
+        panelRow.addChild(buildDetailsSection(panelWidth));
         return panelRow;
     }
 
+    private int headerButtonSpace() {
+        int titleLeft = (this.width - this.font.width(this.title)) / 2;
+        return Math.max(1, titleLeft - HEADER_CONTROL_MARGIN - HEADER_TITLE_GAP);
+    }
+
     private CycleButton<ConfigScreenLayout.Style> buildLayoutButton() {
-        int titleLeft = Math.max(HEADER_CONTROL_MARGIN, (this.width - this.font.width(this.title)) / 2);
-        int availableWidth = Math.max(
-            1,
-            titleLeft - HEADER_CONTROL_MARGIN - HEADER_TITLE_GAP
-        );
-        int buttonWidth = Math.min(LAYOUT_BUTTON_MAX_WIDTH, availableWidth);
+        int buttonWidth = Math.min(LAYOUT_BUTTON_MAX_WIDTH, headerButtonSpace());
         CycleButton<ConfigScreenLayout.Style> button = cycleButton(
             tooltipBuilder(
                 CycleButton.builder(
                     style -> translatedValue(style.translationKey()),
-                    this.buttonLayout
+                    this.settings.configLayout()
                 ).withValues(List.of(ConfigScreenLayout.Style.values())),
                 "tooltip.locatorhud.config_layout"
             ),
             buttonWidth,
             "option.locatorhud.config_layout",
             (cycleButton, value) -> {
-                this.buttonLayout = value;
+                this.config.setConfigLayout(value);
                 rebuildWidgets();
             }
         );
@@ -245,519 +258,338 @@ public final class LocatorHudConfigScreen extends Screen {
         return button;
     }
 
-    private LinearLayout buildGlobalSection(LocatorHudConfig config, ConfigScreenLayout.Plan plan) {
-        int buttonWidth = plan.buttonWidth();
-        List<Integer> shadowWidths = ConfigScreenLayout.equalColumnWidths(
-            buttonWidth,
-            2,
-            CONTROL_SPACING
-        );
-        CycleButton<Boolean> enabledButton = booleanControl(
-            shadowWidths.get(0),
-            "option.locatorhud.enabled",
-            "tooltip.locatorhud.enabled",
-            this.settings.enabled(),
-            config::setEnabled
-        );
-        CycleButton<Boolean> accessibilityButton = booleanControl(
-            shadowWidths.get(1),
-            "option.locatorhud.accessibility_settings",
-            "tooltip.locatorhud.accessibility_settings",
-            this.settings.accessibilitySettingsEnabled(),
-            enabled -> {
-                config.setAccessibilitySettingsEnabled(enabled);
-                rebuildWidgets();
+    private static Button searchButton(int width, String key, Runnable action) {
+        // Keep focus on the new text field when Minecraft finishes dispatching the click.
+        return new Button.Plain(0, 0, width, BUTTON_HEIGHT, Component.translatable(key),
+            button -> action.run(), message -> message.get()) {
+            @Override
+            public boolean shouldTakeFocusAfterInteraction() {
+                return false;
             }
-        );
-        LinearLayout enabledRow = controlRow(enabledButton, accessibilityButton);
-        CycleButton<ColorPalette> paletteButton = choiceControl(
-            buttonWidth - Checkbox.getBoxSize(this.font) - CONTROL_SPACING,
-            "option.locatorhud.palette",
-            "tooltip.locatorhud.palette",
-            this.settings.palette(),
-            value -> translatedValue(value.translationKey()),
-            List.of(ColorPalette.values()),
-            config::setPalette
-        );
-        Checkbox biomeThemeOverrideCheckbox = Checkbox.builder(Component.empty(), this.font)
-            .maxWidth(Checkbox.getBoxSize(this.font))
-            .selected(this.settings.biomeThemeOverrideEnabled())
-            .onValueChange((checkbox, enabled) -> config.setBiomeThemeOverrideEnabled(enabled))
-            .build();
-        biomeThemeOverrideCheckbox.setTooltip(Tooltip.create(
-            Component.translatable("tooltip.locatorhud.biome_theme_override"),
-            Component.translatable("narration.locatorhud.biome_theme_override")
-        ));
-        biomeThemeOverrideCheckbox.setTooltipDelay(TOOLTIP_DELAY);
-        LinearLayout paletteRow = controlRow(paletteButton, biomeThemeOverrideCheckbox);
-        CycleButton<Boolean> textShadowButton = booleanControl(
-            shadowWidths.get(0),
-            "option.locatorhud.text_shadow",
-            "tooltip.locatorhud.text_shadow",
-            this.settings.textShadow(),
-            config::setTextShadow
-        );
-        this.panelShadowButton = booleanControl(
-            shadowWidths.get(1),
-            "option.locatorhud.panel_shadow",
-            "tooltip.locatorhud.panel_shadow",
-            this.settings.panelShadow(),
-            config::setPanelShadow
-        );
-        LinearLayout shadowRow = controlRow(textShadowButton, this.panelShadowButton);
-        CycleButton<CoordinateCopyFormat> coordinateCopyButton = choiceControl(
-            buttonWidth,
-            "option.locatorhud.coordinate_copy_format",
-            "tooltip.locatorhud.coordinate_copy_format",
-            this.settings.coordinateCopyFormat(),
-            LocatorHudConfigScreen::coordinateCopyFormatValue,
-            List.of(CoordinateCopyFormat.values()),
-            config::setCoordinateCopyFormat
-        );
-        CycleButton<FpsDisplay> fpsButton = choiceControl(
-            buttonWidth,
-            "option.locatorhud.fps_display",
-            "tooltip.locatorhud.fps_display",
-            this.settings.fpsDisplay(),
-            value -> translatedValue(value.translationKey()),
-            List.of(FpsDisplay.values()),
-            value -> {
-                config.setFpsDisplay(value);
-                refreshControlStates();
-            }
-        );
+        };
+    }
 
-        LinearLayout section = section("section.locatorhud.general", plan.contentWidth());
-        if (plan.twoColumns()) {
-            GridLayout controls = new GridLayout().columnSpacing(ConfigScreenLayout.COLUMN_GAP)
-                .rowSpacing(CONTROL_SPACING);
-            GridLayout.RowHelper rows = controls.createRowHelper(2);
-            rows.addChild(enabledRow);
-            rows.addChild(paletteRow);
-            rows.addChild(shadowRow);
-            rows.addChild(coordinateCopyButton);
-            rows.addChild(fpsButton);
-            section.addChild(controls);
-        } else {
-            section.addChild(enabledRow);
-            section.addChild(paletteRow);
-            section.addChild(shadowRow);
-            section.addChild(coordinateCopyButton);
-            section.addChild(fpsButton);
+    private void clearSearch() {
+        this.tabs.searchBox().setValue("");
+        focusSearch();
+    }
+
+    private void focusSearch() {
+        if (this.tabs == null) {
+            this.config.setConfigLayout(ConfigScreenLayout.Style.TABBED);
+            rebuildWidgets();
         }
+        setFocused(this.tabs.searchBox());
+        this.tabs.searchBox().setCanChangeValue(true);
+    }
+
+    @Override
+    public void resize(int width, int height) {
+        boolean searching = this.tabs != null && this.tabs.searchBox().isFocused();
+        super.resize(width, height);
+        if (searching) {
+            focusSearch();
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        boolean handled = super.mouseClicked(event, doubleClick);
+        // A layout or preset change can replace the clicked button before focus is assigned.
+        if (getFocused() != null && !children().contains(getFocused())) {
+            clearFocus();
+            setDragging(false);
+        }
+        return handled;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (event.hasControlDownWithQuirk() && event.shortcutKey() == InputConstants.KEYCODE_F) {
+            focusSearch();
+            return true;
+        }
+        if (event.isEscape() && this.tabs != null && !this.tabs.searchBox().getValue().isEmpty()) {
+            clearSearch();
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    private LinearLayout buildGlobalSection(ConfigScreenLayout.Plan plan) {
+        int width = plan.buttonWidth();
+        int box = Checkbox.getBoxSize(this.font);
+        LinearLayout colors = LinearLayout.horizontal().spacing(CONTROL_SPACING);
+        colors.addChild(control(ConfigOption.PALETTE, width - box - CONTROL_SPACING, false));
+        colors.addChild(control(ConfigOption.BIOME_COLORS, box, true));
+        LinearLayout section = section("section.locatorhud.general", plan.contentWidth());
+        addRows(section, plan, CONTROL_SPACING,
+            row(width, ConfigOption.ENABLED, ConfigOption.ACCESSIBILITY),
+            colors,
+            row(width, ConfigOption.TEXT_SHADOW, ConfigOption.PANEL_SHADOW),
+            row(width, ConfigOption.COPY),
+            row(width, ConfigOption.FPS));
         return section;
     }
 
-    private LinearLayout buildSetupSection(LocatorHudConfig config, ConfigScreenLayout.Plan plan) {
-        int buttonWidth = plan.buttonWidth();
-        List<Integer> controlWidths = ConfigScreenLayout.equalColumnWidths(
-            buttonWidth,
-            2,
-            CONTROL_SPACING
-        );
-        CycleButton<LocatorHudPreset> presetButton = choiceControl(
-            controlWidths.get(0),
-            "option.locatorhud.preset",
-            "tooltip.locatorhud.preset",
-            this.selectedPreset,
-            value -> translatedValue(value.translationKey()),
-            List.of(LocatorHudPreset.values()),
-            value -> this.selectedPreset = value
-        );
-        Button applyPresetButton = withTooltip(
-            Button.builder(Component.translatable("button.locatorhud.apply_preset"), button -> {
+    private LinearLayout buildSetupSection(ConfigScreenLayout.Plan plan) {
+        int width = plan.buttonWidth();
+        LinearLayout section = section("section.locatorhud.setup", plan.contentWidth());
+        addRows(section, plan, 0,
+            row(width, ConfigOption.PRESET, ConfigOption.APPLY),
+            row(width, ConfigOption.SAVE, ConfigOption.RESTORE));
+        section.addChild(row(width, ConfigOption.PLACEMENT));
+        return section;
+    }
+
+    private static void addRows(
+        LinearLayout section,
+        ConfigScreenLayout.Plan plan,
+        int rowSpacing,
+        LayoutElement... rows
+    ) {
+        if (plan.twoColumns()) {
+            GridLayout grid = new GridLayout().columnSpacing(ConfigScreenLayout.COLUMN_GAP)
+                .rowSpacing(rowSpacing);
+            GridLayout.RowHelper cells = grid.createRowHelper(2);
+            for (LayoutElement row : rows) {
+                cells.addChild(row);
+            }
+            section.addChild(grid);
+        } else {
+            for (LayoutElement row : rows) {
+                section.addChild(row);
+            }
+        }
+    }
+
+    private LinearLayout buildMainSection(int width) {
+        LinearLayout section = section("section.locatorhud.main_panel", width);
+        section.addChild(row(width, ConfigOption.MAIN_ENABLED, ConfigOption.MAIN_POSITION));
+        section.addChild(row(width, ConfigOption.COORDINATES));
+        section.addChild(row(width, ConfigOption.PRECISION));
+        section.addChild(row(width, ConfigOption.LENS));
+        section.addChild(row(width, ConfigOption.WORLD));
+        section.addChild(row(width, ConfigOption.DIRECTION, ConfigOption.ANGLES));
+        section.addChild(row(width, ConfigOption.ANGLE_DECIMALS));
+        addSliders(section, width, ConfigOption.MAIN_SIZE, ConfigOption.MAIN_BACKGROUND);
+        section.addChild(row(width, ConfigOption.MAIN_MIN, ConfigOption.MAIN_MAX));
+        return section;
+    }
+
+    private LinearLayout buildDetailsSection(int width) {
+        LinearLayout section = section("section.locatorhud.details_panel", width);
+        section.addChild(row(width, ConfigOption.DETAILS_ENABLED, ConfigOption.DETAILS_POSITION));
+        section.addChild(row(width, ConfigOption.BIOME, ConfigOption.BIOME_TRANSITION, ConfigOption.SPEED));
+        section.addChild(row(width, ConfigOption.BLOCK, ConfigOption.FLUID, ConfigOption.ENTITY));
+        section.addChild(row(width, ConfigOption.TARGET_NAMES));
+        section.addChild(row(width, ConfigOption.AUTO_HIDE, ConfigOption.LINGER, ConfigOption.CMI));
+        addSliders(section, width, ConfigOption.DETAILS_SIZE, ConfigOption.DETAILS_BACKGROUND);
+        section.addChild(row(width, ConfigOption.DETAILS_MIN, ConfigOption.DETAILS_MAX));
+        return section;
+    }
+
+    private void addSliders(LinearLayout section, int width, ConfigOption size, ConfigOption background) {
+        if (ConfigScreenLayout.pairsPanelSliders(width)) {
+            section.addChild(row(width, size, background));
+        } else {
+            section.addChild(row(width, size));
+            section.addChild(row(width, background));
+        }
+    }
+
+    private LayoutElement row(int width, ConfigOption... options) {
+        if (options.length == 1) {
+            return control(options[0], width, false);
+        }
+        LinearLayout row = LinearLayout.horizontal().spacing(CONTROL_SPACING);
+        List<Integer> widths = ConfigScreenLayout.equalColumnWidths(width, options.length, CONTROL_SPACING);
+        for (int i = 0; i < options.length; i++) {
+            row.addChild(control(options[i], widths.get(i), true));
+        }
+        return row;
+    }
+
+    private static String compactLabel(ConfigOption option) {
+        return switch (option) {
+            case MAIN_ENABLED -> "option.locatorhud.main_panel_enabled_short";
+            case DETAILS_ENABLED -> "option.locatorhud.details_panel_enabled_short";
+            case MAIN_POSITION, DETAILS_POSITION -> "option.locatorhud.position_short";
+            case DIRECTION -> "option.locatorhud.view_direction_short";
+            case ANGLES -> "option.locatorhud.view_angles_short";
+            case BIOME_TRANSITION -> "option.locatorhud.biome_transition_short";
+            case SPEED -> "option.locatorhud.movement_speed_short";
+            case BLOCK -> "option.locatorhud.target_block_short";
+            case FLUID -> "option.locatorhud.target_fluid_short";
+            case ENTITY -> "option.locatorhud.target_entity_short";
+            case AUTO_HIDE -> "option.locatorhud.auto_hide_empty_values_short";
+            case LINGER -> "option.locatorhud.target_linger_short";
+            case CMI -> "option.locatorhud.cmi_speed_short";
+            case MAIN_SIZE, DETAILS_SIZE -> "option.locatorhud.size_short";
+            case MAIN_BACKGROUND, DETAILS_BACKGROUND -> "option.locatorhud.background_short";
+            default -> option.labelKey();
+        };
+    }
+
+    // All arrangements share one binding per option, including the dependency and save callbacks.
+    private AbstractWidget control(ConfigOption option, int width, boolean compact) {
+        String key = compact ? compactLabel(option) : option.labelKey();
+        LocatorHudConfig config = this.config;
+        LocatorHudSettingsView settings = this.settings;
+        return switch (option) {
+            case ENABLED -> booleanControl(width, key, "tooltip.locatorhud.enabled",
+                settings.enabled(), config::setEnabled);
+            case ACCESSIBILITY -> booleanControl(width, key, "tooltip.locatorhud.accessibility_settings",
+                settings.accessibilitySettingsEnabled(), enabled -> {
+                    config.setAccessibilitySettingsEnabled(enabled);
+                    rebuildWidgets();
+                });
+            case PALETTE -> choiceControl(width, key, "tooltip.locatorhud.palette", settings.palette(),
+                value -> translatedValue(value.translationKey()), List.of(ColorPalette.values()), config::setPalette);
+            case BIOME_COLORS -> biomeColors(width, compact);
+            case TEXT_SHADOW -> booleanControl(width, key, "tooltip.locatorhud.text_shadow",
+                settings.textShadow(), config::setTextShadow);
+            case PANEL_SHADOW -> this.panelShadowButton = booleanControl(width, key,
+                "tooltip.locatorhud.panel_shadow", settings.panelShadow(), config::setPanelShadow);
+            case COPY -> choiceControl(width, key, "tooltip.locatorhud.coordinate_copy_format",
+                settings.coordinateCopyFormat(), LocatorHudConfigScreen::coordinateCopyFormatValue,
+                List.of(CoordinateCopyFormat.values()), config::setCoordinateCopyFormat);
+            case FPS -> choiceControl(width, key, "tooltip.locatorhud.fps_display", settings.fpsDisplay(),
+                value -> translatedValue(value.translationKey()), List.of(FpsDisplay.values()),
+                refreshing(config::setFpsDisplay));
+            case PRESET -> choiceControl(width, key, "tooltip.locatorhud.preset", this.selectedPreset,
+                value -> translatedValue(value.translationKey()), List.of(LocatorHudPreset.values()),
+                value -> this.selectedPreset = value);
+            case APPLY -> action(width, key, "tooltip.locatorhud.apply_preset", () -> {
                 config.applyPreset(this.selectedPreset);
                 rebuildWidgets();
-            }).size(controlWidths.get(1), BUTTON_HEIGHT).build(),
-            "tooltip.locatorhud.apply_preset"
-        );
-        LinearLayout presetRow = controlRow(presetButton, applyPresetButton);
-
-        this.saveSetupButton = withTooltip(
-            Button.builder(Component.translatable("button.locatorhud.save_setup"), button -> {
-                if (config.hasSavedSetup()) {
-                    showConfirmation(
-                        "confirm.locatorhud.overwrite_setup.title",
-                        "confirm.locatorhud.overwrite_setup.message",
-                        "button.locatorhud.overwrite",
-                        () -> config.saveCurrentSetup()
-                    );
-                } else {
-                    config.saveCurrentSetup();
-                    rebuildWidgets();
-                }
-            }).size(controlWidths.get(0), BUTTON_HEIGHT).build(),
-            "tooltip.locatorhud.save_setup"
-        );
-        this.restoreSetupButton = withTooltip(
-            Button.builder(Component.translatable("button.locatorhud.restore_setup"), button ->
-                showConfirmation(
-                    "confirm.locatorhud.restore_setup.title",
-                    "confirm.locatorhud.restore_setup.message",
-                    "button.locatorhud.restore",
-                    config::restoreSavedSetup
-                )
-            ).size(controlWidths.get(1), BUTTON_HEIGHT).build(),
-            "tooltip.locatorhud.restore_setup"
-        );
-        this.restoreSetupButton.active = config.hasSavedSetup();
-        LinearLayout savedSetupRow = controlRow(this.saveSetupButton, this.restoreSetupButton);
-        Button placementButton = withTooltip(
-            Button.builder(
-                Component.translatable("button.locatorhud.edit_panel_placement"),
-                button -> {
-                    config.flushPendingSettingsSave();
-                    this.minecraft.gui.setScreen(new LocatorHudPanelPlacementScreen(
-                        this,
-                        config,
-                        LocatorHudClient.instance().panelPlacements()
-                    ));
-                }
-            ).size(buttonWidth, BUTTON_HEIGHT).build(),
-            "tooltip.locatorhud.edit_panel_placement"
-        );
-
-        LinearLayout section = section("section.locatorhud.setup", plan.contentWidth());
-        if (plan.twoColumns()) {
-            GridLayout controls = new GridLayout().columnSpacing(ConfigScreenLayout.COLUMN_GAP);
-            GridLayout.RowHelper rows = controls.createRowHelper(2);
-            rows.addChild(presetRow);
-            rows.addChild(savedSetupRow);
-            section.addChild(controls);
-        } else {
-            section.addChild(presetRow);
-            section.addChild(savedSetupRow);
-        }
-        section.addChild(placementButton);
-        return section;
+            });
+            case SAVE -> this.saveSetupButton = action(width, key, "tooltip.locatorhud.save_setup", this::saveSetup);
+            case RESTORE -> this.restoreSetupButton = action(width, key, "tooltip.locatorhud.restore_setup",
+                () -> showConfirmation("confirm.locatorhud.restore_setup.title",
+                    "confirm.locatorhud.restore_setup.message", "button.locatorhud.restore",
+                    config::restoreSavedSetup));
+            case PLACEMENT -> action(width, key, "tooltip.locatorhud.edit_panel_placement", () -> {
+                config.flushPendingSettingsSave();
+                this.minecraft.gui.setScreen(new LocatorHudPanelPlacementScreen(
+                    this, config, LocatorHudClient.instance().panelPlacements()));
+            });
+            case MAIN_ENABLED -> booleanControl(width, key, "tooltip.locatorhud.main_panel_enabled",
+                settings.mainPanelEnabled(), refreshing(config::setMainPanelEnabled));
+            case MAIN_POSITION -> choiceControl(width, key, "tooltip.locatorhud.position", settings.corner(),
+                LocatorHudConfigScreen::cornerValue, List.of(HudCorner.values()),
+                value -> config.setMainPanelPlacement(value, PanelGeometry.Offset.ZERO));
+            case COORDINATES -> choiceControl(width, key, "tooltip.locatorhud.coordinate_display",
+                settings.coordinateDisplay(), value -> translatedValue(value.translationKey()),
+                List.of(CoordinateDisplayMode.values()), refreshing(config::setCoordinateDisplay));
+            case PRECISION -> this.precisionButton = choiceControl(width, key,
+                "tooltip.locatorhud.decimal_precision", settings.precision(),
+                value -> translatedValue(value.translationKey()),
+                List.of(CoordinatePrecision.NONE, CoordinatePrecision.ONE_DECIMAL, CoordinatePrecision.TWO_DECIMALS),
+                config::setPrecision);
+            case LENS -> booleanControl(width, key, "tooltip.locatorhud.coordinate_lens",
+                settings.coordinateLensEnabled(), refreshing(config::setCoordinateLensEnabled));
+            case WORLD -> choiceControl(width, key, "tooltip.locatorhud.world_name", settings.worldNameDisplay(),
+                LocatorHudConfigScreen::worldNameDisplayValue, List.of(WorldNameDisplay.values()),
+                config::setWorldNameDisplay);
+            case DIRECTION -> choiceControl(width, key, "tooltip.locatorhud.view_direction",
+                settings.viewDirectionDisplay(), LocatorHudConfigScreen::viewDirectionDisplayValue,
+                List.of(ViewDirectionDisplay.values()), config::setViewDirectionDisplay);
+            case ANGLES -> booleanControl(width, key, "tooltip.locatorhud.view_angles",
+                settings.viewAnglesEnabled(), refreshing(config::setViewAnglesEnabled));
+            case ANGLE_DECIMALS -> this.anglePrecisionButton = choiceControl(width, key,
+                "tooltip.locatorhud.angle_decimals", settings.viewAnglePrecision(),
+                LocatorHudConfigScreen::viewAnglePrecisionValue, List.of(ViewAnglePrecision.values()),
+                config::setViewAnglePrecision);
+            case DETAILS_ENABLED -> booleanControl(width, key, "tooltip.locatorhud.details_panel_enabled",
+                settings.detailsPanelEnabled(), refreshing(config::setDetailsPanelEnabled));
+            case DETAILS_POSITION -> choiceControl(width, key, "tooltip.locatorhud.details_position",
+                settings.detailsCorner(), LocatorHudConfigScreen::cornerValue, List.of(HudCorner.values()),
+                value -> config.setDetailsPanelPlacement(value, PanelGeometry.Offset.ZERO));
+            case BIOME -> booleanControl(width, key, "tooltip.locatorhud.biome",
+                settings.biomeEnabled(), config::setBiomeEnabled);
+            case BIOME_TRANSITION -> booleanControl(width, key, "tooltip.locatorhud.biome_transition",
+                settings.biomeTransitionEnabled(), config::setBiomeTransitionEnabled);
+            case SPEED -> booleanControl(width, key, "tooltip.locatorhud.movement_speed",
+                settings.movementSpeedEnabled(), config::setMovementSpeedEnabled);
+            case CMI -> booleanControl(width, key, "tooltip.locatorhud.cmi_speed",
+                settings.cmiSpeedControlsEnabled(), config::setCmiSpeedControlsEnabled);
+            case BLOCK -> booleanControl(width, key, "tooltip.locatorhud.target_block",
+                settings.targetBlockEnabled(), config::setTargetBlockEnabled);
+            case FLUID -> booleanControl(width, key, "tooltip.locatorhud.target_fluid",
+                settings.targetFluidEnabled(), config::setTargetFluidEnabled);
+            case ENTITY -> booleanControl(width, key, "tooltip.locatorhud.target_entity",
+                settings.targetEntityEnabled(), config::setTargetEntityEnabled);
+            case TARGET_NAMES -> choiceControl(width, key, "tooltip.locatorhud.target_name_mode",
+                settings.targetNameMode(), LocatorHudConfigScreen::targetNameModeValue,
+                List.of(TargetNameMode.FRIENDLY, TargetNameMode.API_ACCURATE), config::setTargetNameMode);
+            case AUTO_HIDE -> booleanControl(width, key, "tooltip.locatorhud.auto_hide_empty_values",
+                settings.autoHideEmptyTargetValues(), config::setAutoHideEmptyTargetValues);
+            case LINGER -> booleanControl(width, key, "tooltip.locatorhud.target_linger",
+                settings.targetLingerEnabled(), config::setTargetLingerEnabled);
+            case MAIN_SIZE -> discreteSlider(width, key, "tooltip.locatorhud.hud_size", hudScaleOptions(settings),
+                settings.hudScale(), value -> translatedValue(value.translationKey(), value.percentage()),
+                config::setHudScale);
+            case DETAILS_SIZE -> discreteSlider(width, key, "tooltip.locatorhud.details_size", hudScaleOptions(settings),
+                settings.detailsHudScale(), value -> translatedValue(value.translationKey(), value.percentage()),
+                config::setDetailsHudScale);
+            case MAIN_BACKGROUND -> discreteSlider(width, key, "tooltip.locatorhud.background",
+                BACKGROUND_OPTIONS, settings.backgroundOpacity(), LocatorHudConfigScreen::backgroundOpacityValue,
+                refreshing(config::setBackgroundOpacity));
+            case DETAILS_BACKGROUND -> discreteSlider(width, key, "tooltip.locatorhud.details_background",
+                BACKGROUND_OPTIONS, settings.detailsBackgroundOpacity(), LocatorHudConfigScreen::backgroundOpacityValue,
+                refreshing(config::setDetailsBackgroundOpacity));
+            case MAIN_MIN -> panelWidthButton(option, width, "tooltip.locatorhud.minimum_width",
+                settings.mainPanelMinimumWidth(), config::setMainPanelMinimumWidth);
+            case MAIN_MAX -> panelWidthButton(option, width, "tooltip.locatorhud.maximum_width",
+                settings.mainPanelMaximumWidth(), config::setMainPanelMaximumWidth);
+            case DETAILS_MIN -> panelWidthButton(option, width, "tooltip.locatorhud.minimum_width",
+                settings.detailsPanelMinimumWidth(), config::setDetailsPanelMinimumWidth);
+            case DETAILS_MAX -> panelWidthButton(option, width, "tooltip.locatorhud.maximum_width",
+                settings.detailsPanelMaximumWidth(), config::setDetailsPanelMaximumWidth);
+        };
     }
 
-    private LinearLayout buildMainSection(LocatorHudConfig config, int width) {
-        LinearLayout section = section("section.locatorhud.main_panel", width);
-        addPanelHeaderControls(
-            section,
-            width,
-            this.settings.mainPanelEnabled(),
-            "option.locatorhud.main_panel_enabled_short",
-            "tooltip.locatorhud.main_panel_enabled",
-            enabled -> {
-                config.setMainPanelEnabled(enabled);
-                refreshControlStates();
-            },
-            this.settings.corner(),
-            "tooltip.locatorhud.position",
-            value -> config.setMainPanelPlacement(value, PanelGeometry.Offset.ZERO)
-        );
-        section.addChild(choiceControl(
-            width,
-            "option.locatorhud.coordinate_display",
-            "tooltip.locatorhud.coordinate_display",
-            this.settings.coordinateDisplay(),
-            value -> translatedValue(value.translationKey()),
-            List.of(CoordinateDisplayMode.values()),
-            value -> {
-                config.setCoordinateDisplay(value);
-                refreshControlStates();
-            }
+    private Checkbox biomeColors(int width, boolean compact) {
+        Component label = compact ? Component.empty() : optionName(ConfigOption.BIOME_COLORS.labelKey());
+        Checkbox checkbox = Checkbox.builder(label, this.font)
+            .maxWidth(width)
+            .selected(this.settings.biomeThemeOverrideEnabled())
+            .onValueChange((button, enabled) -> this.config.setBiomeThemeOverrideEnabled(enabled))
+            .build();
+        checkbox.setTooltip(Tooltip.create(
+            Component.translatable(compact ? "tooltip.locatorhud.biome_theme_override"
+                : "narration.locatorhud.biome_theme_override"),
+            Component.translatable("narration.locatorhud.biome_theme_override")
         ));
-
-        this.precisionButton = choiceControl(
-            width,
-            "option.locatorhud.decimal_precision",
-            "tooltip.locatorhud.decimal_precision",
-            this.settings.precision(),
-            value -> translatedValue(value.translationKey()),
-            List.of(
-                CoordinatePrecision.NONE,
-                CoordinatePrecision.ONE_DECIMAL,
-                CoordinatePrecision.TWO_DECIMALS
-            ),
-            config::setPrecision
-        );
-        section.addChild(this.precisionButton);
-        section.addChild(booleanControl(
-            width,
-            "option.locatorhud.coordinate_lens",
-            "tooltip.locatorhud.coordinate_lens",
-            this.settings.coordinateLensEnabled(),
-            enabled -> {
-                config.setCoordinateLensEnabled(enabled);
-                refreshControlStates();
-            }
-        ));
-        section.addChild(choiceControl(
-            width,
-            "option.locatorhud.world_name",
-            "tooltip.locatorhud.world_name",
-            this.settings.worldNameDisplay(),
-            LocatorHudConfigScreen::worldNameDisplayValue,
-            List.of(WorldNameDisplay.values()),
-            config::setWorldNameDisplay
-        ));
-        List<Integer> viewWidths = ConfigScreenLayout.equalColumnWidths(width, 2, CONTROL_SPACING);
-        section.addChild(controlRow(
-            choiceControl(
-                viewWidths.get(0),
-                "option.locatorhud.view_direction_short",
-                "tooltip.locatorhud.view_direction",
-                this.settings.viewDirectionDisplay(),
-                LocatorHudConfigScreen::viewDirectionDisplayValue,
-                List.of(ViewDirectionDisplay.values()),
-                config::setViewDirectionDisplay
-            ),
-            booleanControl(
-                viewWidths.get(1),
-                "option.locatorhud.view_angles_short",
-                "tooltip.locatorhud.view_angles",
-                this.settings.viewAnglesEnabled(),
-                enabled -> {
-                    config.setViewAnglesEnabled(enabled);
-                    refreshControlStates();
-                }
-            )
-        ));
-
-        this.anglePrecisionButton = choiceControl(
-            width,
-            "option.locatorhud.angle_decimals",
-            "tooltip.locatorhud.angle_decimals",
-            this.settings.viewAnglePrecision(),
-            LocatorHudConfigScreen::viewAnglePrecisionValue,
-            List.of(ViewAnglePrecision.values()),
-            config::setViewAnglePrecision
-        );
-        section.addChild(this.anglePrecisionButton);
-        addSizeAndBackgroundControls(
-            section,
-            width,
-            "option.locatorhud.hud_size",
-            "tooltip.locatorhud.hud_size",
-            this.settings.hudScale(),
-            hudScaleOptions(this.settings),
-            config::setHudScale,
-            "option.locatorhud.background",
-            "tooltip.locatorhud.background",
-            this.settings.backgroundOpacity(),
-            value -> {
-                config.setBackgroundOpacity(value);
-                refreshControlStates();
-            }
-        );
-        this.mainWidthControls = addPanelWidthControls(
-            section,
-            width,
-            this.settings.mainPanelMinimumWidth(),
-            this.settings.mainPanelMaximumWidth(),
-            value -> {
-                config.setMainPanelMinimumWidth(value);
-                refreshPanelWidthControls();
-            },
-            value -> {
-                config.setMainPanelMaximumWidth(value);
-                refreshPanelWidthControls();
-            }
-        );
-        return section;
+        checkbox.setTooltipDelay(TOOLTIP_DELAY);
+        return checkbox;
     }
 
-    private LinearLayout buildDetailsSection(LocatorHudConfig config, int width) {
-        LinearLayout section = section("section.locatorhud.details_panel", width);
-        addPanelHeaderControls(
-            section,
-            width,
-            this.settings.detailsPanelEnabled(),
-            "option.locatorhud.details_panel_enabled_short",
-            "tooltip.locatorhud.details_panel_enabled",
-            enabled -> {
-                config.setDetailsPanelEnabled(enabled);
-                refreshControlStates();
-            },
-            this.settings.detailsCorner(),
-            "tooltip.locatorhud.details_position",
-            value -> config.setDetailsPanelPlacement(value, PanelGeometry.Offset.ZERO)
-        );
-        List<Integer> detailValueWidths = ConfigScreenLayout.equalColumnWidths(
-            width,
-            3,
-            CONTROL_SPACING
-        );
-        section.addChild(controlRow(
-            booleanControl(
-                detailValueWidths.get(0),
-                "option.locatorhud.biome",
-                "tooltip.locatorhud.biome",
-                this.settings.biomeEnabled(),
-                config::setBiomeEnabled
-            ),
-            booleanControl(
-                detailValueWidths.get(1),
-                "option.locatorhud.biome_transition_short",
-                "tooltip.locatorhud.biome_transition",
-                this.settings.biomeTransitionEnabled(),
-                config::setBiomeTransitionEnabled
-            ),
-            booleanControl(
-                detailValueWidths.get(2),
-                "option.locatorhud.movement_speed_short",
-                "tooltip.locatorhud.movement_speed",
-                this.settings.movementSpeedEnabled(),
-                config::setMovementSpeedEnabled
-            )
-        ));
-        List<Integer> targetWidths = ConfigScreenLayout.equalColumnWidths(width, 3, CONTROL_SPACING);
-        section.addChild(controlRow(
-            booleanControl(
-                targetWidths.get(0),
-                "option.locatorhud.target_block_short",
-                "tooltip.locatorhud.target_block",
-                this.settings.targetBlockEnabled(),
-                config::setTargetBlockEnabled
-            ),
-            booleanControl(
-                targetWidths.get(1),
-                "option.locatorhud.target_fluid_short",
-                "tooltip.locatorhud.target_fluid",
-                this.settings.targetFluidEnabled(),
-                config::setTargetFluidEnabled
-            ),
-            booleanControl(
-                targetWidths.get(2),
-                "option.locatorhud.target_entity_short",
-                "tooltip.locatorhud.target_entity",
-                this.settings.targetEntityEnabled(),
-                config::setTargetEntityEnabled
-            )
-        ));
-        section.addChild(choiceControl(
-            width,
-            "option.locatorhud.target_name_mode",
-            "tooltip.locatorhud.target_name_mode",
-            this.settings.targetNameMode(),
-            LocatorHudConfigScreen::targetNameModeValue,
-            List.of(TargetNameMode.FRIENDLY, TargetNameMode.API_ACCURATE),
-            config::setTargetNameMode
-        ));
-        List<Integer> targetBehaviorWidths = ConfigScreenLayout.equalColumnWidths(
-            width,
-            3,
-            CONTROL_SPACING
-        );
-        section.addChild(controlRow(
-            booleanControl(
-                targetBehaviorWidths.get(0),
-                "option.locatorhud.auto_hide_empty_values_short",
-                "tooltip.locatorhud.auto_hide_empty_values",
-                this.settings.autoHideEmptyTargetValues(),
-                config::setAutoHideEmptyTargetValues
-            ),
-            booleanControl(
-                targetBehaviorWidths.get(1),
-                "option.locatorhud.target_linger_short",
-                "tooltip.locatorhud.target_linger",
-                this.settings.targetLingerEnabled(),
-                config::setTargetLingerEnabled
-            ),
-            booleanControl(
-                targetBehaviorWidths.get(2),
-                "option.locatorhud.cmi_speed_short",
-                "tooltip.locatorhud.cmi_speed",
-                this.settings.cmiSpeedControlsEnabled(),
-                config::setCmiSpeedControlsEnabled
-            )
-        ));
-        addSizeAndBackgroundControls(
-            section,
-            width,
-            "option.locatorhud.details_size",
-            "tooltip.locatorhud.details_size",
-            this.settings.detailsHudScale(),
-            hudScaleOptions(this.settings),
-            config::setDetailsHudScale,
-            "option.locatorhud.details_background",
-            "tooltip.locatorhud.details_background",
-            this.settings.detailsBackgroundOpacity(),
-            value -> {
-                config.setDetailsBackgroundOpacity(value);
-                refreshControlStates();
-            }
-        );
-        this.detailsWidthControls = addPanelWidthControls(
-            section,
-            width,
-            this.settings.detailsPanelMinimumWidth(),
-            this.settings.detailsPanelMaximumWidth(),
-            value -> {
-                config.setDetailsPanelMinimumWidth(value);
-                refreshPanelWidthControls();
-            },
-            value -> {
-                config.setDetailsPanelMaximumWidth(value);
-                refreshPanelWidthControls();
-            }
-        );
-        return section;
+    private <T> Consumer<T> refreshing(Consumer<T> change) {
+        return value -> {
+            change.accept(value);
+            refreshControlStates();
+        };
     }
 
-    private void addSizeAndBackgroundControls(
-        LinearLayout section,
-        int width,
-        String sizeOptionKey,
-        String sizeTooltipKey,
-        HudScale scale,
-        DiscreteSliderOptions<HudScale> scaleOptions,
-        Consumer<HudScale> onScaleChanged,
-        String backgroundOptionKey,
-        String backgroundTooltipKey,
-        BackgroundOpacity background,
-        Consumer<BackgroundOpacity> onBackgroundChanged
-    ) {
-        if (ConfigScreenLayout.pairsPanelSliders(width)) {
-            List<Integer> sliderWidths = ConfigScreenLayout.equalColumnWidths(
-                width,
-                2,
-                CONTROL_SPACING
+    private Button action(int width, String key, String tooltipKey, Runnable onPress) {
+        return withTooltip(Button.builder(Component.translatable(key), button -> onPress.run())
+            .size(width, BUTTON_HEIGHT).build(), tooltipKey);
+    }
+
+    private void saveSetup() {
+        if (this.config.hasSavedSetup()) {
+            showConfirmation(
+                "confirm.locatorhud.overwrite_setup.title",
+                "confirm.locatorhud.overwrite_setup.message",
+                "button.locatorhud.overwrite",
+                this.config::saveCurrentSetup
             );
-            section.addChild(controlRow(
-                discreteSlider(
-                    sliderWidths.get(0),
-                    "option.locatorhud.size_short",
-                    sizeTooltipKey,
-                    scaleOptions,
-                    scale,
-                    value -> translatedValue(value.translationKey(), value.percentage()),
-                    onScaleChanged
-                ),
-                discreteSlider(
-                    sliderWidths.get(1),
-                    "option.locatorhud.background_short",
-                    backgroundTooltipKey,
-                    BACKGROUND_OPTIONS,
-                    background,
-                    LocatorHudConfigScreen::backgroundOpacityValue,
-                    onBackgroundChanged
-                )
-            ));
-            return;
+        } else {
+            this.config.saveCurrentSetup();
+            rebuildWidgets();
         }
-
-        section.addChild(discreteSlider(
-            width,
-            sizeOptionKey,
-            sizeTooltipKey,
-            scaleOptions,
-            scale,
-            value -> translatedValue(value.translationKey(), value.percentage()),
-            onScaleChanged
-        ));
-        section.addChild(discreteSlider(
-            width,
-            backgroundOptionKey,
-            backgroundTooltipKey,
-            BACKGROUND_OPTIONS,
-            background,
-            LocatorHudConfigScreen::backgroundOpacityValue,
-            onBackgroundChanged
-        ));
     }
 
     private LinearLayout buildFooter(LocatorHudConfig config) {
@@ -816,14 +648,6 @@ public final class LocatorHudConfigScreen extends Screen {
         return section;
     }
 
-    private static LinearLayout controlRow(AbstractWidget... controls) {
-        LinearLayout row = LinearLayout.horizontal().spacing(CONTROL_SPACING);
-        for (AbstractWidget control : controls) {
-            row.addChild(control);
-        }
-        return row;
-    }
-
     private <T> CycleButton<T> cycleButton(
         CycleButton.Builder<T> builder,
         int width,
@@ -842,13 +666,19 @@ public final class LocatorHudConfigScreen extends Screen {
         return button;
     }
 
-    private CycleButton<Boolean> booleanControl(
+    private AbstractWidget booleanControl(
         int width,
         String optionKey,
         String tooltipKey,
         boolean initialValue,
         Consumer<Boolean> onValueChanged
     ) {
+        if (this.tabs != null) {
+            return withTooltip(Checkbox.builder(optionName(optionKey), this.font)
+                .maxWidth(width).selected(initialValue)
+                .onValueChange((checkbox, value) -> onValueChanged.accept(value))
+                .build(), tooltipKey);
+        }
         return cycleButton(
             tooltipBuilder(onOffBuilder(initialValue), tooltipKey),
             width,
@@ -877,91 +707,27 @@ public final class LocatorHudConfigScreen extends Screen {
         );
     }
 
-    private void addPanelHeaderControls(
-        LinearLayout section,
-        int width,
-        boolean panelEnabled,
-        String panelOptionKey,
-        String panelTooltipKey,
-        Consumer<Boolean> onPanelEnabledChanged,
-        HudCorner corner,
-        String positionTooltipKey,
-        Consumer<HudCorner> onCornerChanged
-    ) {
-        List<Integer> controlWidths = ConfigScreenLayout.equalColumnWidths(
-            width,
-            2,
-            CONTROL_SPACING
-        );
-        section.addChild(controlRow(
-            booleanControl(
-                controlWidths.get(0),
-                panelOptionKey,
-                panelTooltipKey,
-                panelEnabled,
-                onPanelEnabledChanged
-            ),
-            choiceControl(
-                controlWidths.get(1),
-                "option.locatorhud.position_short",
-                positionTooltipKey,
-                corner,
-                LocatorHudConfigScreen::cornerValue,
-                List.of(HudCorner.values()),
-                onCornerChanged
-            )
-        ));
-    }
-
     private CycleButton<PanelWidth> panelWidthButton(
+        ConfigOption option,
         int width,
-        String optionKey,
         String tooltipKey,
         PanelWidth initialValue,
         Consumer<PanelWidth> onValueChanged
     ) {
-        return choiceControl(
+        CycleButton<PanelWidth> button = choiceControl(
             width,
-            optionKey,
+            option.labelKey(),
             tooltipKey,
             initialValue,
             LocatorHudConfigScreen::panelWidthValue,
             List.of(PanelWidth.values()),
-            onValueChanged
+            value -> {
+                onValueChanged.accept(value);
+                refreshPanelWidthControls();
+            }
         );
-    }
-
-    private PanelWidthControls addPanelWidthControls(
-        LinearLayout section,
-        int width,
-        PanelWidth minimum,
-        PanelWidth maximum,
-        Consumer<PanelWidth> onMinimumChanged,
-        Consumer<PanelWidth> onMaximumChanged
-    ) {
-        List<Integer> controlWidths = ConfigScreenLayout.equalColumnWidths(
-            width,
-            2,
-            CONTROL_SPACING
-        );
-        PanelWidthControls controls = new PanelWidthControls(
-            panelWidthButton(
-                controlWidths.get(0),
-                "option.locatorhud.minimum_width",
-                "tooltip.locatorhud.minimum_width",
-                minimum,
-                onMinimumChanged
-            ),
-            panelWidthButton(
-                controlWidths.get(1),
-                "option.locatorhud.maximum_width",
-                "tooltip.locatorhud.maximum_width",
-                maximum,
-                onMaximumChanged
-            )
-        );
-        section.addChild(controlRow(controls.minimum(), controls.maximum()));
-        return controls;
+        this.widthButtons.put(option, button);
+        return button;
     }
 
     private <T> DiscreteOptionSlider<T> discreteSlider(
@@ -1021,6 +787,9 @@ public final class LocatorHudConfigScreen extends Screen {
         if (this.panelShadowButton != null) {
             boolean active = hasVisibleBackground(this.settings);
             this.panelShadowButton.active = active;
+            if (this.tabs != null) {
+                this.panelShadowButton.setAlpha(active ? 1.0F : 0.5F);
+            }
             refreshDependentTooltip(
                 this.panelShadowButton,
                 active,
@@ -1051,21 +820,10 @@ public final class LocatorHudConfigScreen extends Screen {
     }
 
     private void refreshPanelWidthControls() {
-        if (this.config == null) {
-            return;
-        }
-        refreshPanelWidthControls(this.mainWidthControls, this.settings.mainPanelWidthLimits());
-        refreshPanelWidthControls(this.detailsWidthControls, this.settings.detailsPanelWidthLimits());
-    }
-
-    private static void refreshPanelWidthControls(
-        PanelWidthControls controls,
-        PanelWidthLimits limits
-    ) {
-        if (controls != null) {
-            controls.minimum().setValue(limits.minimum());
-            controls.maximum().setValue(limits.maximum());
-        }
+        this.widthButtons.get(ConfigOption.MAIN_MIN).setValue(this.settings.mainPanelMinimumWidth());
+        this.widthButtons.get(ConfigOption.MAIN_MAX).setValue(this.settings.mainPanelMaximumWidth());
+        this.widthButtons.get(ConfigOption.DETAILS_MIN).setValue(this.settings.detailsPanelMinimumWidth());
+        this.widthButtons.get(ConfigOption.DETAILS_MAX).setValue(this.settings.detailsPanelMaximumWidth());
     }
 
     private static <T> CycleButton.Builder<T> tooltipBuilder(
@@ -1085,7 +843,7 @@ public final class LocatorHudConfigScreen extends Screen {
         String standardTooltipKey,
         String disabledTooltipKey
     ) {
-        String tooltipKey = this.settings.accessibilitySettingsEnabled() && !active
+        String tooltipKey = !active && (this.tabs != null || this.settings.accessibilitySettingsEnabled())
             ? disabledTooltipKey
             : standardTooltipKey;
         widget.setTooltip(tooltip(tooltipKey));
@@ -1233,16 +991,6 @@ public final class LocatorHudConfigScreen extends Screen {
                 return true;
             }
             return super.keyPressed(event);
-        }
-    }
-
-    private record PanelWidthControls(
-        CycleButton<PanelWidth> minimum,
-        CycleButton<PanelWidth> maximum
-    ) {
-        private PanelWidthControls {
-            Objects.requireNonNull(minimum, "minimum");
-            Objects.requireNonNull(maximum, "maximum");
         }
     }
 }

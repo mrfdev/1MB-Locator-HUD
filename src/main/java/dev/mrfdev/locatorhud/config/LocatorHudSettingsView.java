@@ -1,5 +1,7 @@
 package dev.mrfdev.locatorhud.config;
 
+import dev.mrfdev.locatorhud.ConfigOption;
+import dev.mrfdev.locatorhud.ConfigScreenLayout;
 import dev.mrfdev.locatorhud.CoordinateCopyFormat;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
 import dev.mrfdev.locatorhud.CoordinatePrecision;
@@ -18,6 +20,10 @@ import dev.mrfdev.locatorhud.WorldNameDisplay;
  * Mutations remain on the client configuration facade so they retain persistence semantics.
  */
 public interface LocatorHudSettingsView {
+    ConfigScreenLayout.Style configLayout();
+
+    ConfigOption.Tab configTab();
+
     boolean enabled();
 
     boolean accessibilitySettingsEnabled();

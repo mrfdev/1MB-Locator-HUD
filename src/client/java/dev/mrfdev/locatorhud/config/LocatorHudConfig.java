@@ -1,5 +1,7 @@
 package dev.mrfdev.locatorhud.config;
 
+import dev.mrfdev.locatorhud.ConfigOption;
+import dev.mrfdev.locatorhud.ConfigScreenLayout;
 import dev.mrfdev.locatorhud.CoordinateCopyFormat;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
 import dev.mrfdev.locatorhud.CoordinatePrecision;
@@ -206,7 +208,11 @@ public final class LocatorHudConfig {
         if (this.savedSetup == null) {
             return false;
         }
-        applySettings(this.savedSetup);
+        // Restoring HUD content should leave the player on their current settings page.
+        LocatorHudSettings restored = this.savedSetup.copy();
+        restored.setConfigLayout(this.settings.configLayout());
+        restored.setConfigTab(this.settings.configTab());
+        applySettings(restored);
         return true;
     }
 
@@ -228,6 +234,18 @@ public final class LocatorHudConfig {
 
     public ConfigPersistenceNotice pollPersistenceNotice() {
         return this.persistenceNotices.pollFirst();
+    }
+
+    public void setConfigLayout(ConfigScreenLayout.Style layout) {
+        if (layout != this.settings.configLayout()) {
+            update(settings -> settings.setConfigLayout(layout));
+        }
+    }
+
+    public void setConfigTab(ConfigOption.Tab tab) {
+        if (tab != this.settings.configTab()) {
+            update(settings -> settings.setConfigTab(tab));
+        }
     }
 
     public void setEnabled(boolean enabled) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.59.0 (unreleased)
+
+- Added **Tabbed** as the default layout with six topics, labeled checkboxes and full-size controls. The four existing layouts remain available.
+- Settings reopen on your last layout and tab, even after restarting Minecraft. Search text clears on close.
+- Added **Search...** to open the tabbed view from any other layout. Search accepts partial words and synonyms such as `box` for panel settings. Edit matches in place, then use **Clear** or `Esc` to return to the selected tab.
+
 ## 1.58.0 — Snapshot Public Beta 6
 
 - Added optional FPS display in either HUD panel or in a separate draggable box. FPS starts off. The settings screen now offers four layouts.
