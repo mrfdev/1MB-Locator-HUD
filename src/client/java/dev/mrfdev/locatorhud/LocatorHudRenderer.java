@@ -478,9 +478,9 @@ public final class LocatorHudRenderer {
 
     private static int roleColor(HudPaletteColors palette, HudTextRole role) {
         return switch (role) {
-            case PRIMARY -> palette.primary();
+            case PRIMARY, COORDINATE -> palette.primary();
             case SECONDARY -> palette.secondary();
-            case ACCENT -> palette.accent();
+            case ACCENT, WORLD_DIVIDER -> palette.accent();
             case X -> palette.x();
             case Y -> palette.y();
             case Z -> palette.z();
@@ -511,6 +511,7 @@ public final class LocatorHudRenderer {
     }
 
     private static HudPanelContent fitContent(Font font, HudPanelContent content, int maximumWidth) {
+        content = CoordinateRows.wrap(content, maximumWidth, font::width);
         List<HudRow> originalRows = content.rows();
         List<HudRow> fittedRows = null;
         for (int index = 0; index < originalRows.size(); index++) {

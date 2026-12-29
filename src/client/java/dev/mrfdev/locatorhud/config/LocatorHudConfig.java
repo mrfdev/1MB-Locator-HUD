@@ -208,12 +208,14 @@ public final class LocatorHudConfig {
         if (this.savedSetup == null) {
             return false;
         }
-        // Restoring HUD content should leave the player on their current settings page.
-        LocatorHudSettings restored = this.savedSetup.copy();
-        restored.setConfigLayout(this.settings.configLayout());
-        restored.setConfigTab(this.settings.configTab());
-        applySettings(restored);
+        restoreHud(this.savedSetup.copy());
         return true;
+    }
+
+    void restoreHud(LocatorHudSettings snapshot) {
+        snapshot.setConfigLayout(this.settings.configLayout());
+        snapshot.setConfigTab(this.settings.configTab());
+        applySettings(snapshot);
     }
 
     public LocatorHudConfigStore.SaveResult lastSavedSetupSaveResult() {

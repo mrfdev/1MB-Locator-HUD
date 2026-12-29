@@ -29,10 +29,24 @@ public final class PanelPlacementPolicy {
         Objects.requireNonNull(size, "size");
 
         HudCorner corner = closestCorner(screen, size, desiredX, desiredY);
+        return place(screen, layout, size, corner, desiredX, desiredY, true);
+    }
+
+    /** Keyboard adjustments preserve the chosen anchor and bypass mouse snap, including at 1 px. */
+    public static Result nudge(
+        Screen screen, HudLayout layout, HudCorner corner, Placement current, int dx, int dy
+    ) {
+        PanelSize size = new PanelSize(current.width(), current.height(), current.width(), current.height());
+        return place(screen, layout, size, corner, (long) current.x() + dx, (long) current.y() + dy, false);
+    }
+
+    private static Result place(
+        Screen screen, HudLayout layout, PanelSize size, HudCorner corner, long x, long y, boolean snap
+    ) {
         Placement anchor = PanelGeometry.place(screen, corner, layout, size);
         Offset requestedOffset = new Offset(
-            normalizeOffset((long) desiredX - anchor.x()),
-            normalizeOffset((long) desiredY - anchor.y())
+            normalizeOffset(x - anchor.x(), snap),
+            normalizeOffset(y - anchor.y(), snap)
         );
         Placement placement = PanelGeometry.place(screen, corner, layout, size, requestedOffset);
         Offset effectiveOffset = new Offset(
@@ -61,8 +75,8 @@ public final class PanelPlacementPolicy {
         return right ? HudCorner.TOP_RIGHT : HudCorner.TOP_LEFT;
     }
 
-    private static int normalizeOffset(long value) {
-        if (Math.abs(value) <= SNAP_DISTANCE) {
+    private static int normalizeOffset(long value, boolean snap) {
+        if (snap && Math.abs(value) <= SNAP_DISTANCE) {
             return 0;
         }
         return (int) Math.max(-MAXIMUM_OFFSET, Math.min(value, MAXIMUM_OFFSET));

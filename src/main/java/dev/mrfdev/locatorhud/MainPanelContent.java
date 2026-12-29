@@ -82,7 +82,7 @@ public final class MainPanelContent {
         List<HudRowPart> parts = new ArrayList<>();
         for (int index = 0; index < segments.size(); index++) {
             if (index > 0) {
-                parts.add(HudText.of(layout.coordinateDivider(), HudTextRole.ACCENT));
+                parts.add(HudText.of(layout.coordinateDivider(), HudTextRole.WORLD_DIVIDER));
             }
             if (segments.get(index) == CoordinateRowSegment.WORLD) {
                 parts.add(HudText.truncatable(world, HudTextRole.WORLD));
@@ -119,7 +119,7 @@ public final class MainPanelContent {
         HudTextRole labelRole
     ) {
         parts.add(HudText.of(label, labelRole));
-        parts.add(HudText.truncatable(value, HudTextRole.PRIMARY));
+        parts.add(HudText.of(value, HudTextRole.COORDINATE));
     }
 
     private static HudRow coordinateLensRow(LensValues values, HudLayout layout) {

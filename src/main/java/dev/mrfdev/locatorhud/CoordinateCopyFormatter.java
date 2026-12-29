@@ -12,6 +12,12 @@ public final class CoordinateCopyFormatter {
     private CoordinateCopyFormatter() {
     }
 
+    /** Fixed fictional inputs, also safe in the title screen without a player or level. */
+    public static String example(CoordinateCopyFormat format, CoordinatePrecision precision) {
+        return format(format, precision, 123.45, 64.0, -789.12, "Alex", "Overworld", "overworld")
+            .orElseThrow();
+    }
+
     public static Optional<String> format(
         CoordinateCopyFormat format,
         CoordinatePrecision precision,

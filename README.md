@@ -8,7 +8,7 @@ The mod was made for [1MoreBlock.com](https://www.1moreblock.com/), a public Jav
 
 ## Release status
 
-- **Development build** 1.59.0 adds [tabbed settings and search](#screenshots) for Minecraft 26.4.1.
+- **Development build** 1.59.0 adds [searchable tabs, preset previews and editing controls](#screenshots) for Minecraft 26.4.1.
 - **Current release:** [1MB Locator HUD 1.58.0 — Snapshot Public Beta 6](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.58.0) for Minecraft 26.4.1.
 - **Previous beta:** [1MB Locator HUD 1.55.0 — Snapshot Public Beta 5](https://github.com/mrfdev/1MB-Locator-HUD/releases/tag/v1.55.0) for Minecraft 26.2.
 
@@ -24,7 +24,7 @@ Beta 6 includes the FPS and settings layout options from the [26.3 development c
 - Optional biome, three-second biome-transition, smoothed three-dimensional movement-speed, and crosshair-target block, fluid, and entity rows with Friendly or API-accurate names.
 - Optional, default-off CMI walk/fly multiplier controls for `1×`, `2.5×`, and `5×` on authenticated 1MoreBlock sessions. The row shows only server-permitted presets, accepts clicks only while Chat is open, and updates only from signed authoritative results.
 - Optional auto-hide keeps empty target rows compact, while 0.5-second target linger prevents flicker over block edges.
-- Independently visible and positioned main and details panels. A live editor can drag either panel near any corner with small, recoverable X/Y offsets; an unmodified details panel stacks vertically when both panels share a corner.
+- Independently visible and positioned main and details panels. Use the mouse or keyboard to position panels in the live editor. An unmodified details panel stacks vertically when both panels share a corner.
 - Independent five-stop size sliders at 60%, 70%, 80%, 90%, and 100% for each panel. A default-off Accessibility switch adds 110%, 125%, and 150% choices while retaining screen-edge clamping.
 - Independent minimum- and maximum-width controls for each panel, defaulting to automatic content sizing with optional 120–320 GUI-pixel base widths and final screen-edge clamping.
 - Independent seven-stop background sliders at `OFF`, 7%, 24%, 55%, 72%, 88%, and 100%. `OFF` uses a compact backgroundless layout.
@@ -32,7 +32,7 @@ Beta 6 includes the FPS and settings layout options from the [26.3 development c
 - **Biome-aware colors** under **General** can switch smoothly between underground, cold, warm and temperate themes. This option starts off and preserves your manual color choice.
 - Explicit coordinate copying in Plain, namespaced Vanilla TP, or CMI `tppos` format. The remappable `F8` action writes locally to the clipboard and never runs or sends the copied text.
 - Automatically respects Minecraft's server-provided reduced-debug state: coordinate rows, the coordinate lens, coordinate copying, and target sampling/display are unavailable while the server restricts them. Direction, biome, and locally observed speed remain available.
-- Four built-in, fully editable Minimal, Explorer, Builder, and Privacy presets, plus exactly one separate local Saved setup slot for preserving a preferred configuration.
+- Four editable presets with examples, one local Saved setup, and Undo and Revert while editing.
 - Remappable global visibility (`F7` by default), coordinate-copy (`F8` by default), and configuration-screen (unbound by default) key mappings, plus optional Mod Menu integration. The **Layout** selector offers Grouped, Panels first, Section columns, Single column and Tabbed. Hover for one second for help. Accessibility mode adds keyboard and narrator guidance and explains why dependent controls are unavailable.
 - Translation-backed configuration labels, option values, tooltips, confirmations, and key-binding text, with a complete English fallback and support for community locale files.
 - Automatically saved, backward-compatible client configuration in `config/locator-hud.json`, with brief client-thread debouncing, visible failure/recovery notices, and bounded automatic retries that retain unsaved values in memory.
@@ -97,15 +97,25 @@ Press `F8` to copy your current coordinates using the configured **Copy format**
 
 To configure the mod without Mod Menu, assign **Open Locator HUD settings** in Minecraft's Controls screen under **Locator HUD**. It intentionally defaults to unbound to avoid conflicting with existing controls. The assigned key opens the same complete configuration screen from gameplay or another screen.
 
-The 1.59.0 development build opens **Tabbed** on **General** by default. Your last layout and tab are saved in `config/locator-hud.json` and remembered across restarts. Search text clears when you close settings. Applying a preset or restoring a saved HUD setup keeps your current layout and tab.
+### Editing your HUD in 1.59.0
 
-Click **Search...** in any other layout or press `Ctrl+F` (`Command+F` on Mac) to switch to **Tabbed** and focus the search field.
+Open **Mods → 1MB Locator HUD → Configure** with Mod Menu, or use your settings key. The development build starts on **General** in the **Tabbed** layout. It remembers your last layout and tab across restarts. The search, filter and edit history last only until you close settings.
 
-- Browse **General**, **Location**, **Panels**, **Details**, **Targets** and **Setup**. Use **Panels** for panel placement, sizes, backgrounds, widths and FPS. **Setup** contains presets and your saved setup.
-- Search across all tabs and edit the matching controls in place. Try `box` for panel options, `locat` for location settings or `main box width` to narrow the results to two controls.
-- **Clear** or `Esc` clears the query and returns to the previous tab. Selecting a tab also clears the search. With an empty search, `Esc` closes settings.
+- **Find a setting.** Press `Ctrl+F` (`Command+F` on Mac) or choose **Search...** in another layout. Edit results in place. Try `ocean` for Colors, `larger` for accessibility and sizing, `main box width` for width limits, or `shortcut` to see your key bindings.
+- **See what changed.** Select **Changed** to show HUD settings that differ from factory defaults across all tabs. Type to narrow that list. **Clear**, `Esc` or choosing a tab clears both filters. With no filters, `Esc` closes settings.
+- **Try a preset.** Open **Setup** for descriptions, sample values and a named Apply button for each preset. Searching for `privacy` shows **Apply Privacy**. Reading an example leaves your HUD untouched.
+- **Check the clipboard format.** Search `copy precision` or open **Location**. The fictional example follows Copy format and Decimal precision, including when you only show blocks or hide coordinates. Only your copy key writes to the clipboard.
+- **Find a missing row.** If Minimal hid Details, open **Details** or **Targets** and use **Enable panel**. A separate message explains when a server restricts coordinates and targets. Your choices remain saved.
 
-With Mod Menu installed, open **Mods**, select **1MB Locator HUD**, and use its configuration button. Changes preview immediately and save automatically after a brief pause; slider and panel drags save their final value on release, and **Done** flushes pending main-setting changes before returning to the previous screen. The **Setup** section can apply one of four built-in presets or save and restore one preferred setup. Open **Place panels** from **Panels** in the tabbed layout or **Setup** in the other layouts. In that explicit editor, drag either outlined panel near a corner; hidden and empty panels receive labeled fallback handles. **Reset positions** restores only the default panel corners and offsets. The normal gameplay HUD never captures clicks. **Reset** requires confirmation before restoring all factory defaults and never deletes the separate Saved setup.
+Changes appear immediately and save automatically. **Undo** reverses the last HUD edit. A preset, a slider drag or a visit to the placement editor counts as one edit. **Revert** restores the HUD from the start of this visit, even after an automatic save. Neither changes the current layout, tab or Saved setup. **Done** saves pending edits and returns to the previous screen. **Reset** asks for confirmation before restoring factory defaults.
+
+### Positioning panels
+
+Choose **Place panels** in **Panels** (or **Setup** in the other layouts). Drag an outline toward a corner to snap it, or use `Tab` and `Shift+Tab` to select the main, details or separate FPS panel. The selected frame shows its corner and offsets. Arrow keys move it by one GUI pixel. Hold `Shift` to move by five. Keyboard adjustments skip mouse snapping and keep the same screen and offset limits. Hidden or empty panels have labeled handles. **Reset positions** restores just the positions and docks FPS beside Details.
+
+On narrow panels, the world name can shorten or move to its own line. Long XYZ, block and Nether lens rows wrap between axes. Each label stays with its complete signed value. A single axis can exceed the configured maximum width when it cannot fit on its own.
+
+### Saving and recovery
 
 If either configuration file cannot be written, Minecraft shows a local toast instead of leaving the problem only in the log. Live HUD changes remain active, and the mod retries the newest main settings every five seconds until they are stored. A failed **Save current setup** keeps and retries the exact snapshot requested at that moment on its own five-second schedule, even if live settings are edited or flushed afterward. Recovery is reported once. Files protected because they use a newer schema or could not be backed up are never retried or overwritten automatically; the unavailable Saved setup action explains that the file must be handled outside Minecraft before restarting.
 
@@ -147,21 +157,21 @@ Existing unversioned and schema-1 configurations are migrated automatically to s
 | Global | Panel shadow | `ON` | Shared by both panels and available when at least one enabled panel uses a non-`OFF` background. |
 | Global | FPS | `OFF` | Off, Before direction (`FPS: 123` followed by a vertical divider and North), Before details (the same prefix before Biome or the first visible details row), or Separate panel. Inline FPS follows its panel's visibility switch and stays visible if its other values are hidden. The separate FPS box uses Details size/background, starts immediately left of details, and wraps above it if the pair is too wide. It also works with details disabled. |
 | Global | Copy format | Plain | Plain produces `X … Y … Z … / World`; Vanilla TP produces `/minecraft:teleport @s …`; CMI `tppos` produces `/cmi tppos -p:<playername> … <world>`. All use Decimal precision. The command formats are copied templates only and require the relevant server command and permission. |
-| Setup | Built-in preset | Minimal selected, not applied | Minimal, Explorer, Builder, or Privacy. Applying changes existing content, visibility, sizes, and backgrounds while retaining the manual Colors choice, biome-aware color override, panel positions and width limits, shadows, FPS, and Copy format. Every resulting setting remains editable. Privacy hides exact location rows in this HUD only; it does not mask F3 or other mods. |
+| Setup | Built-in preset | None applied | Each of Minimal, Explorer, Builder and Privacy has a named Apply button and a preview. Applying changes existing content, visibility, sizes, and backgrounds while retaining the manual Colors choice, biome-aware color override, panel positions and width limits, shadows, FPS, and Copy format. Every resulting setting remains editable. Privacy hides location rows in this HUD. It leaves the copy key, F3 and other mods alone. |
 | Setup | Saved setup | Empty until saved | **Save current setup** writes one separate local slot. Replacing it and restoring it require confirmation. Restore replaces HUD settings and keeps your current layout and tab. A transient failure retains and retries the exact requested snapshot and reports both failure and recovery in game. |
-| Setup | Place panels | Default corners, zero offsets | Opens an explicit live editor for dragging the main, details, and separate FPS panels. FPS follows details until dragged independently; **Reset positions** docks it beside details again. The nearest corner is selected automatically, offsets snap within 6 GUI pixels and are limited to ±64, and **Reset positions** changes only placement. Normal gameplay remains non-interactive. |
+| Setup | Place panels | Default corners, zero offsets | Drag or use the keyboard in the [placement editor](#positioning-panels). Dragging snaps to the nearest corner within 6 GUI pixels. Offsets are limited to ±64. FPS follows Details until moved independently. Normal gameplay remains non-interactive. |
 | Setup | Reset | — | Requires confirmation before restoring factory defaults. It does not modify the Saved setup slot. |
 | Main | Show main panel | `ON` | Independently shows or hides the main panel. |
 | Main | Main position | Top / Left | Top / Left, Top / Right, Bottom / Left, or Bottom / Right. Choosing a corner here clears the main panel's fine offset; **Place panels** can add a small offset. |
 | Main | Coordinate display | XYZ only | XYZ only, block XYZ only, XYZ plus block, or none. Coordinate rows are temporarily hidden when the server enables reduced debug information. |
-| Main | Decimal precision | 1 decimal | `None` rounds XYZ to whole numbers; 1 or 2 decimal places are also available. This control is available when coordinate display includes XYZ or the coordinate lens is on. |
+| Main | Decimal precision | 1 decimal | `None` rounds XYZ to whole numbers. Choose 1 or 2 decimals for finer precision. This also controls the lens and clipboard, so it remains editable when XYZ is hidden. Block XYZ always shows the containing block. |
 | Main | OW / Nether lens | `OFF` | In the vanilla Overworld, shows approximate corresponding Nether X/Z coordinates; in the vanilla Nether, shows approximate corresponding Overworld X/Z coordinates. Uses Decimal precision, does not locate portals or guarantee safety, and is hidden under server-provided reduced debug. |
 | Main | World name | `ON (behind)` | `ON (in front)`, `ON (behind)`, or `OFF`. |
 | Main | View direction | `ON` | `ON` shows the existing four-way cardinal name, `ON (with details)` adds eight-way directions and a compact signed-axis hint such as `Northeast [+X/-Z]`, and `OFF` hides it. |
 | Main | View angles | `OFF` | Shows compact yaw and pitch values; when view direction is also enabled, they appear beside it. |
 | Main | Angle decimals | `OFF` | Whole degrees when `OFF`, or 1 or 2 decimal places; available when view angles are on. |
 | Main | Main size | Normal (100%) | Normally snaps to 60%, 70%, 80%, 90%, or 100%. Accessibility adds 110%, 125%, and 150%. |
-| Main | Min / max width | Auto / Auto | Each bound can stay automatic or use 120, 160, 200, 240, 280, or 320 GUI pixels before Main size scaling. A crossing change moves the companion bound to the same value. Long values are shortened where needed, fixed labels retain a small intrinsic floor, and current screen space is always the final ceiling. |
+| Main | Min / max width | Auto / Auto | Each bound can stay automatic or use 120, 160, 200, 240, 280, or 320 GUI pixels before Main size scaling. A crossing change moves the companion bound to the same value. Long names can shorten. XYZ values stay whole and wrap between axes when needed. |
 | Main | Main background | Balanced (72%) | `OFF`, 7%, 24%, 55%, 72%, 88%, or 100%. |
 | Details | Show details panel | `ON` | Independently enables the details/target panel. It does not render until at least one details row is visible. |
 | Details | Details position | Top / Right | Top / Left, Top / Right, Bottom / Left, or Bottom / Right. Choosing a corner here clears the details panel's fine offset; **Place panels** can add a small offset. A zero-offset details panel automatically stacks when it shares the main panel's corner. |
@@ -187,11 +197,15 @@ Community translations can be contributed as `src/client/resources/assets/locato
 
 ### Tabbed settings and search
 
-These previews show the **1.59.0 development build** on Minecraft 26.4.1. Open **Panels** to adjust the main and details panels. Searching for `box` also brings in **Panel shadow** from **General**. You can edit settings directly in the results. Click either screenshot to enlarge it.
+These previews show the **1.59.0 development build** on Minecraft 26.4.1. Open **Panels** to adjust the main and details panels. Searching for `box` also brings in **Panel shadow** from **General**. You can edit settings directly in the results. Click a screenshot to enlarge it.
 
 | Panels tab | Search results for `box` |
 | :---: | :---: |
 | [![Tabbed settings with Panels selected, showing placement, size, background and width controls for the main and details panels.](docs/images/locator-hud-tabbed-settings.png)](docs/images/locator-hud-tabbed-settings.png) | [![Search for box showing 15 matching controls grouped under General and Panels, including panel shadow and placement.](docs/images/locator-hud-settings-search.png)](docs/images/locator-hud-settings-search.png) |
+
+| Presets and Saved setup | Copy format and precision |
+| :---: | :---: |
+| [![Setup tab with four named Apply buttons, descriptions and fictional examples.](docs/images/locator-hud-settings-presets.png)](docs/images/locator-hud-settings-presets.png) | [![Copy search showing the precision setting and a fictional CMI command preview.](docs/images/locator-hud-settings-copy.png)](docs/images/locator-hud-settings-copy.png) |
 
 ### Gameplay in Snapshot Public Beta 6
 
@@ -201,7 +215,7 @@ Both views show the same spot in Minecraft 26.4.1 with [Locator HUD 1.58.0 (Snap
 | :---: | :---: |
 | [![Ember HUD showing rounded XYZ and view angles above separate FPS and Forest biome panels.](docs/images/locator-hud-main-and-biome-panels.png)](docs/images/locator-hud-main-and-biome-panels.png) | [![Ocean HUD showing decimal and block XYZ, estimated Nether X and Z, and a southwest heading. The biome panel is at the top right.](docs/images/locator-hud-coordinate-display-modes.png)](docs/images/locator-hud-coordinate-display-modes.png) |
 
-The [Grouped layout with a live HUD preview](docs/images/locator-hud-configuration-screen.png) remains available under **Layout** in 1.59.0.
+The [earlier Grouped layout](docs/images/locator-hud-configuration-screen.png) remains available under **Layout**. Its preset and footer controls have changed in 1.59.0.
 
 ## Commands and networking
 
@@ -245,7 +259,7 @@ To run only the full unit-test suite:
 ./scripts/gradle-oracle.sh test
 ```
 
-Two separate production-client smoke tests launch the built mod with Fabric API, exercise focused configuration-screen regressions, and verify operation both without and with optional Mod Menu:
+Two separate production-client smoke tests launch the built mod with Fabric API, exercise settings search, edit history, copy examples, keyboard placement, narrow coordinates and reduced-debug hints, and verify operation both without and with optional Mod Menu.
 
 ```sh
 ./scripts/gradle-oracle.sh runClientSmokeWithoutModMenu

@@ -53,6 +53,18 @@ final class PanelPlacementPolicyTest {
         );
     }
 
+    @Test
+    void nudgingBypassesSnapButRetainsTheCornerAndBounds() {
+        Placement start = PanelGeometry.place(SCREEN, HudCorner.BOTTOM_RIGHT, LAYOUT, SIZE);
+        Result first = PanelPlacementPolicy.nudge(SCREEN, LAYOUT, HudCorner.BOTTOM_RIGHT, start, -1, -5);
+        assertEquals(new Offset(-1, -5), first.offset());
+        Result second = PanelPlacementPolicy.nudge(SCREEN, LAYOUT, first.corner(), first.placement(), -5, 1);
+        assertEquals(new Offset(-6, -4), second.offset());
+        Result limited = PanelPlacementPolicy.nudge(SCREEN, LAYOUT, second.corner(), second.placement(), -500, 300);
+        assertEquals(new Offset(-64, 0), limited.offset());
+        assertEquals(HudCorner.BOTTOM_RIGHT, limited.corner());
+    }
+
     private static Result resolve(int x, int y) {
         return PanelPlacementPolicy.resolve(SCREEN, LAYOUT, SIZE, x, y);
     }

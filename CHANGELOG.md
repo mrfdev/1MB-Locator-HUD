@@ -2,6 +2,14 @@
 
 ## 1.59.0 (unreleased)
 
+- Settings explain when a panel is off and offer to enable it. A separate notice explains when the server restricts coordinates, copying and targets.
+- Search recognizes option values and shortcuts. **Changed** shows settings that differ from defaults across all tabs.
+- **Setup** shows a description, fictional example and named Apply button for each preset.
+- **Undo** reverses the last HUD edit. **Revert** restores the HUD from the start of this visit. Both leave the separate Saved setup untouched.
+- Narrow main panels shorten or move the world name and wrap between axes to keep signed coordinate values intact.
+- Copy format shows a fictional example. Decimal precision stays editable for copying even with block-only or hidden coordinates.
+- In **Place panels**, use Tab to select a frame and arrows to move it by one GUI pixel, or Shift+arrows for five. The focused panel shows its corner and offsets.
+
 - Added **Tabbed** as the default layout with six topics, labeled checkboxes and full-size controls. The four existing layouts remain available.
 - Settings reopen on your last layout and tab, even after restarting Minecraft. Search text clears on close.
 - Added **Search...** to open the tabbed view from any other layout. Search accepts partial words and synonyms such as `box` for panel settings. Edit matches in place, then use **Clear** or `Esc` to return to the selected tab.

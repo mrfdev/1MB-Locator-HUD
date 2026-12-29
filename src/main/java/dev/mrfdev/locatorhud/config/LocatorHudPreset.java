@@ -10,15 +10,31 @@ import dev.mrfdev.locatorhud.WorldNameDisplay;
 import java.util.Objects;
 
 public enum LocatorHudPreset {
-    MINIMAL("value.locatorhud.preset.minimal"),
-    EXPLORER("value.locatorhud.preset.explorer"),
-    BUILDER("value.locatorhud.preset.builder"),
-    PRIVACY("value.locatorhud.preset.privacy");
+    MINIMAL("value.locatorhud.preset.minimal", "screen.locatorhud.preset.minimal",
+        "screen.locatorhud.example.minimal"),
+    EXPLORER("value.locatorhud.preset.explorer", "screen.locatorhud.preset.explorer",
+        "screen.locatorhud.example.explorer"),
+    BUILDER("value.locatorhud.preset.builder", "screen.locatorhud.preset.builder",
+        "screen.locatorhud.example.builder"),
+    PRIVACY("value.locatorhud.preset.privacy", "screen.locatorhud.preset.privacy",
+        "screen.locatorhud.example.privacy");
 
     private final String translationKey;
+    private final String descriptionKey;
+    private final String exampleKey;
 
-    LocatorHudPreset(String translationKey) {
+    LocatorHudPreset(String translationKey, String descriptionKey, String exampleKey) {
         this.translationKey = translationKey;
+        this.descriptionKey = descriptionKey;
+        this.exampleKey = exampleKey;
+    }
+
+    public String descriptionKey() {
+        return this.descriptionKey;
+    }
+
+    public String exampleKey() {
+        return this.exampleKey;
     }
 
     public String translationKey() {

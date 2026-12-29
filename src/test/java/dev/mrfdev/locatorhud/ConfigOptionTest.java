@@ -65,6 +65,19 @@ final class ConfigOptionTest {
         assertTrue(visible(Tab.PANELS, "box yaw").isEmpty());
     }
 
+    @Test
+    void findsSynonymsAndChoiceNamesWithoutOfferingTheWrongPreset() {
+        assertEquals(Map.of(Group.PRESETS, List.of(ConfigOption.PRIVACY)), visible(Tab.GENERAL, "privacy"));
+        assertTrue(visible(Tab.GENERAL, "reset").isEmpty());
+        assertEquals(Map.of(Group.APPEARANCE, List.of(ConfigOption.PALETTE)), visible(Tab.PANELS, "Ocean"));
+        assertEquals(Map.of(Group.COORDINATES, List.of(ConfigOption.PRECISION, ConfigOption.COPY)),
+            visible(Tab.SETUP, "copy precision"));
+        assertTrue(visible(Tab.SETUP, "rounded").get(Group.COORDINATES).contains(ConfigOption.PRECISION));
+        assertTrue(visible(Tab.SETUP, "larger").get(Group.DISPLAY).contains(ConfigOption.ACCESSIBILITY));
+        assertTrue(visible(Tab.SETUP, "shortcut").get(Group.COORDINATES).contains(ConfigOption.COPY));
+        assertTrue(visible(Tab.SETUP, "150%").get(Group.MAIN).contains(ConfigOption.MAIN_SIZE));
+    }
+
     private static Map<Group, List<ConfigOption>> visible(Tab tab, String query) {
         return ConfigOption.visible(tab, query, key -> english.get(key).getAsString());
     }

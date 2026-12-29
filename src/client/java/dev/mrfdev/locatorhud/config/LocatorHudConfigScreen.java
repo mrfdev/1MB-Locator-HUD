@@ -2,8 +2,10 @@ package dev.mrfdev.locatorhud.config;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.mrfdev.locatorhud.ConfigOption;
+import dev.mrfdev.locatorhud.ConfigOption.Group;
 import dev.mrfdev.locatorhud.ConfigScreenLayout;
 import dev.mrfdev.locatorhud.CoordinateCopyFormat;
+import dev.mrfdev.locatorhud.CoordinateCopyFormatter;
 import dev.mrfdev.locatorhud.CoordinateDisplayMode;
 import dev.mrfdev.locatorhud.CoordinatePrecision;
 import dev.mrfdev.locatorhud.DiscreteSliderOptions;
@@ -22,6 +24,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -29,6 +32,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.ScrollableLayout;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
@@ -70,10 +74,14 @@ public final class LocatorHudConfigScreen extends Screen {
         );
 
     private final Screen parent;
-    private LocatorHudPreset selectedPreset = LocatorHudPreset.MINIMAL;
+    private HudEditHistory edits;
+    private Button undo;
+    private Button revert;
+    private boolean restricted;
+    private HeaderAndFooterLayout screenLayout;
+    private MultiLineTextWidget copyExample;
     private LocatorHudConfig config;
     private LocatorHudSettingsView settings;
-    private CycleButton<CoordinatePrecision> precisionButton;
     private CycleButton<ViewAnglePrecision> anglePrecisionButton;
     private AbstractWidget panelShadowButton;
     private Button saveSetupButton;
@@ -90,11 +98,19 @@ public final class LocatorHudConfigScreen extends Screen {
     protected void init() {
         this.config = LocatorHudClient.instance().config();
         this.settings = this.config.settingsView();
+        this.restricted = reducedDebug();
+        if (this.edits == null) {
+            this.edits = new HudEditHistory(this.config.snapshot());
+        } else {
+            // Includes confirmed restores, presets and a completed visit to Place panels.
+            this.edits.record(this.config.snapshot());
+        }
+        this.copyExample = null;
         ConfigScreenLayout.Plan plan = ConfigScreenLayout.forScreenWidth(
             this.width,
             this.settings.configLayout()
         );
-        HeaderAndFooterLayout screenLayout = new HeaderAndFooterLayout(this);
+        this.screenLayout = new HeaderAndFooterLayout(this);
         addRenderableWidget(buildLayoutButton());
         if (this.settings.configLayout() == ConfigScreenLayout.Style.TABBED) {
             if (this.tabs == null) {
@@ -102,7 +118,8 @@ public final class LocatorHudConfigScreen extends Screen {
             }
             this.tabs.build(this.minecraft, this.title, screenLayout, plan,
                 searchButton(52, "button.locatorhud.clear_search", this::clearSearch),
-                option -> control(option, plan.buttonWidth(), false));
+                option -> control(option, plan.buttonWidth(), false),
+                (section, groups) -> addHints(section, plan.contentWidth(), groups));
         } else {
             this.tabs = null;
             screenLayout.addTitleHeader(this.title, this.font);
@@ -133,6 +150,9 @@ public final class LocatorHudConfigScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (this.restricted != reducedDebug()) {
+            rebuildWidgets();
+        }
         refreshSavedSetupControlStates();
     }
 
@@ -270,7 +290,7 @@ public final class LocatorHudConfigScreen extends Screen {
     }
 
     private void clearSearch() {
-        this.tabs.searchBox().setValue("");
+        this.tabs.clearFilters();
         focusSearch();
     }
 
@@ -309,7 +329,7 @@ public final class LocatorHudConfigScreen extends Screen {
             focusSearch();
             return true;
         }
-        if (event.isEscape() && this.tabs != null && !this.tabs.searchBox().getValue().isEmpty()) {
+        if (event.isEscape() && this.tabs != null && this.tabs.filtering()) {
             clearSearch();
             return true;
         }
@@ -323,6 +343,7 @@ public final class LocatorHudConfigScreen extends Screen {
         colors.addChild(control(ConfigOption.PALETTE, width - box - CONTROL_SPACING, false));
         colors.addChild(control(ConfigOption.BIOME_COLORS, box, true));
         LinearLayout section = section("section.locatorhud.general", plan.contentWidth());
+        addHints(section, plan.contentWidth(), Set.of(Group.DISPLAY));
         addRows(section, plan, CONTROL_SPACING,
             row(width, ConfigOption.ENABLED, ConfigOption.ACCESSIBILITY),
             colors,
@@ -335,10 +356,10 @@ public final class LocatorHudConfigScreen extends Screen {
     private LinearLayout buildSetupSection(ConfigScreenLayout.Plan plan) {
         int width = plan.buttonWidth();
         LinearLayout section = section("section.locatorhud.setup", plan.contentWidth());
-        addRows(section, plan, 0,
-            row(width, ConfigOption.PRESET, ConfigOption.APPLY),
-            row(width, ConfigOption.SAVE, ConfigOption.RESTORE));
-        section.addChild(row(width, ConfigOption.PLACEMENT));
+        addRows(section, plan, CONTROL_SPACING,
+            row(width, ConfigOption.MINIMAL), row(width, ConfigOption.EXPLORER),
+            row(width, ConfigOption.BUILDER), row(width, ConfigOption.PRIVACY),
+            row(width, ConfigOption.SAVE, ConfigOption.RESTORE), row(width, ConfigOption.PLACEMENT));
         return section;
     }
 
@@ -365,6 +386,7 @@ public final class LocatorHudConfigScreen extends Screen {
 
     private LinearLayout buildMainSection(int width) {
         LinearLayout section = section("section.locatorhud.main_panel", width);
+        addHints(section, width, Set.of(Group.COORDINATES));
         section.addChild(row(width, ConfigOption.MAIN_ENABLED, ConfigOption.MAIN_POSITION));
         section.addChild(row(width, ConfigOption.COORDINATES));
         section.addChild(row(width, ConfigOption.PRECISION));
@@ -379,6 +401,7 @@ public final class LocatorHudConfigScreen extends Screen {
 
     private LinearLayout buildDetailsSection(int width) {
         LinearLayout section = section("section.locatorhud.details_panel", width);
+        addHints(section, width, Set.of(Group.CROSSHAIR));
         section.addChild(row(width, ConfigOption.DETAILS_ENABLED, ConfigOption.DETAILS_POSITION));
         section.addChild(row(width, ConfigOption.BIOME, ConfigOption.BIOME_TRANSITION, ConfigOption.SPEED));
         section.addChild(row(width, ConfigOption.BLOCK, ConfigOption.FLUID, ConfigOption.ENTITY));
@@ -410,6 +433,75 @@ public final class LocatorHudConfigScreen extends Screen {
         return row;
     }
 
+    private boolean reducedDebug() {
+        return this.minecraft.player != null && this.minecraft.player.isReducedDebugInfo();
+    }
+
+    private void addHints(LinearLayout section, int width, Set<Group> groups) {
+        boolean location = groups.contains(Group.COORDINATES) || groups.contains(Group.VIEW);
+        boolean targets = groups.contains(Group.CROSSHAIR) || groups.contains(Group.BEHAVIOR);
+        boolean details = targets || groups.contains(Group.ENVIRONMENT) || groups.contains(Group.MOVEMENT);
+        if (this.restricted && (groups.contains(Group.COORDINATES) || targets)) {
+            section.addChild(new MultiLineTextWidget(Component.translatable("screen.locatorhud.restricted")
+                .withColor(SECTION_COLOR), this.font).setMaxWidth(width));
+        }
+        if (!this.settings.enabled() && (this.tabs != null || groups.contains(Group.DISPLAY))) {
+            enableHint(section, width, "button.locatorhud.enable_hud", this.config::setEnabled);
+        }
+        if (location && !this.settings.mainPanelEnabled()) {
+            enableHint(section, width, "button.locatorhud.enable_main", this.config::setMainPanelEnabled);
+        }
+        if (details && !this.settings.detailsPanelEnabled()) {
+            enableHint(section, width, "button.locatorhud.enable_details", this.config::setDetailsPanelEnabled);
+        }
+    }
+
+    private void enableHint(LinearLayout section, int width, String key, Consumer<Boolean> change) {
+        section.addChild(Button.builder(Component.translatable(key).withColor(SECTION_COLOR), button -> {
+            change.accept(true);
+            rebuildWidgets();
+        }).size(width, BUTTON_HEIGHT).build());
+    }
+
+    private LayoutElement copyControl(int width) {
+        AbstractWidget widget = choiceControl(width, ConfigOption.COPY.labelKey(),
+            "tooltip.locatorhud.coordinate_copy_format", this.settings.coordinateCopyFormat(),
+            LocatorHudConfigScreen::coordinateCopyFormatValue, List.of(CoordinateCopyFormat.values()),
+            this.config::setCoordinateCopyFormat);
+        if (this.restricted) {
+            return widget;
+        }
+        LinearLayout row = LinearLayout.vertical().spacing(3);
+        row.addChild(widget);
+        this.copyExample = row.addChild(new MultiLineTextWidget(copyPreview(), this.font).setMaxWidth(width));
+        return row;
+    }
+
+    private Component copyPreview() {
+        String example = CoordinateCopyFormatter.example(this.settings.coordinateCopyFormat(), this.settings.precision());
+        return Component.translatable("screen.locatorhud.copy_example", example).withColor(0xB8DCE5);
+    }
+
+    private LinearLayout presetPreview(LocatorHudPreset preset, int width) {
+        LinearLayout preview = LinearLayout.vertical().spacing(3);
+        Component name = Component.translatable(preset.translationKey());
+        Component description = Component.translatable(preset.descriptionKey());
+        Button apply = preview.addChild(Button.builder(Component.translatable("button.locatorhud.apply_preset", name),
+            button -> {
+                this.config.applyPreset(preset);
+                rebuildWidgets();
+            }).size(width, BUTTON_HEIGHT).build());
+        apply.setTooltip(Tooltip.create(description.copy().append("\n")
+            .append(Component.translatable("tooltip.locatorhud.apply_preset"))));
+        apply.setTooltipDelay(TOOLTIP_DELAY);
+        preview.addChild(new MultiLineTextWidget(description, this.font).setMaxWidth(width));
+        if (!this.restricted) {
+            preview.addChild(new MultiLineTextWidget(Component.translatable(preset.exampleKey())
+                .withColor(0xB8DCE5), this.font).setMaxWidth(width));
+        }
+        return preview;
+    }
+
     private static String compactLabel(ConfigOption option) {
         return switch (option) {
             case MAIN_ENABLED -> "option.locatorhud.main_panel_enabled_short";
@@ -432,18 +524,15 @@ public final class LocatorHudConfigScreen extends Screen {
     }
 
     // All arrangements share one binding per option, including the dependency and save callbacks.
-    private AbstractWidget control(ConfigOption option, int width, boolean compact) {
+    private LayoutElement control(ConfigOption option, int width, boolean compact) {
         String key = compact ? compactLabel(option) : option.labelKey();
         LocatorHudConfig config = this.config;
         LocatorHudSettingsView settings = this.settings;
         return switch (option) {
             case ENABLED -> booleanControl(width, key, "tooltip.locatorhud.enabled",
-                settings.enabled(), config::setEnabled);
+                settings.enabled(), rebuilding(config::setEnabled));
             case ACCESSIBILITY -> booleanControl(width, key, "tooltip.locatorhud.accessibility_settings",
-                settings.accessibilitySettingsEnabled(), enabled -> {
-                    config.setAccessibilitySettingsEnabled(enabled);
-                    rebuildWidgets();
-                });
+                settings.accessibilitySettingsEnabled(), rebuilding(config::setAccessibilitySettingsEnabled));
             case PALETTE -> choiceControl(width, key, "tooltip.locatorhud.palette", settings.palette(),
                 value -> translatedValue(value.translationKey()), List.of(ColorPalette.values()), config::setPalette);
             case BIOME_COLORS -> biomeColors(width, compact);
@@ -451,19 +540,11 @@ public final class LocatorHudConfigScreen extends Screen {
                 settings.textShadow(), config::setTextShadow);
             case PANEL_SHADOW -> this.panelShadowButton = booleanControl(width, key,
                 "tooltip.locatorhud.panel_shadow", settings.panelShadow(), config::setPanelShadow);
-            case COPY -> choiceControl(width, key, "tooltip.locatorhud.coordinate_copy_format",
-                settings.coordinateCopyFormat(), LocatorHudConfigScreen::coordinateCopyFormatValue,
-                List.of(CoordinateCopyFormat.values()), config::setCoordinateCopyFormat);
+            case COPY -> copyControl(width);
             case FPS -> choiceControl(width, key, "tooltip.locatorhud.fps_display", settings.fpsDisplay(),
                 value -> translatedValue(value.translationKey()), List.of(FpsDisplay.values()),
                 refreshing(config::setFpsDisplay));
-            case PRESET -> choiceControl(width, key, "tooltip.locatorhud.preset", this.selectedPreset,
-                value -> translatedValue(value.translationKey()), List.of(LocatorHudPreset.values()),
-                value -> this.selectedPreset = value);
-            case APPLY -> action(width, key, "tooltip.locatorhud.apply_preset", () -> {
-                config.applyPreset(this.selectedPreset);
-                rebuildWidgets();
-            });
+            case MINIMAL, EXPLORER, BUILDER, PRIVACY -> presetPreview(option.preset(), width);
             case SAVE -> this.saveSetupButton = action(width, key, "tooltip.locatorhud.save_setup", this::saveSetup);
             case RESTORE -> this.restoreSetupButton = action(width, key, "tooltip.locatorhud.restore_setup",
                 () -> showConfirmation("confirm.locatorhud.restore_setup.title",
@@ -475,20 +556,20 @@ public final class LocatorHudConfigScreen extends Screen {
                     this, config, LocatorHudClient.instance().panelPlacements()));
             });
             case MAIN_ENABLED -> booleanControl(width, key, "tooltip.locatorhud.main_panel_enabled",
-                settings.mainPanelEnabled(), refreshing(config::setMainPanelEnabled));
+                settings.mainPanelEnabled(), rebuilding(config::setMainPanelEnabled));
             case MAIN_POSITION -> choiceControl(width, key, "tooltip.locatorhud.position", settings.corner(),
                 LocatorHudConfigScreen::cornerValue, List.of(HudCorner.values()),
                 value -> config.setMainPanelPlacement(value, PanelGeometry.Offset.ZERO));
             case COORDINATES -> choiceControl(width, key, "tooltip.locatorhud.coordinate_display",
                 settings.coordinateDisplay(), value -> translatedValue(value.translationKey()),
-                List.of(CoordinateDisplayMode.values()), refreshing(config::setCoordinateDisplay));
-            case PRECISION -> this.precisionButton = choiceControl(width, key,
+                List.of(CoordinateDisplayMode.values()), config::setCoordinateDisplay);
+            case PRECISION -> choiceControl(width, key,
                 "tooltip.locatorhud.decimal_precision", settings.precision(),
                 value -> translatedValue(value.translationKey()),
                 List.of(CoordinatePrecision.NONE, CoordinatePrecision.ONE_DECIMAL, CoordinatePrecision.TWO_DECIMALS),
                 config::setPrecision);
             case LENS -> booleanControl(width, key, "tooltip.locatorhud.coordinate_lens",
-                settings.coordinateLensEnabled(), refreshing(config::setCoordinateLensEnabled));
+                settings.coordinateLensEnabled(), config::setCoordinateLensEnabled);
             case WORLD -> choiceControl(width, key, "tooltip.locatorhud.world_name", settings.worldNameDisplay(),
                 LocatorHudConfigScreen::worldNameDisplayValue, List.of(WorldNameDisplay.values()),
                 config::setWorldNameDisplay);
@@ -502,7 +583,7 @@ public final class LocatorHudConfigScreen extends Screen {
                 LocatorHudConfigScreen::viewAnglePrecisionValue, List.of(ViewAnglePrecision.values()),
                 config::setViewAnglePrecision);
             case DETAILS_ENABLED -> booleanControl(width, key, "tooltip.locatorhud.details_panel_enabled",
-                settings.detailsPanelEnabled(), refreshing(config::setDetailsPanelEnabled));
+                settings.detailsPanelEnabled(), rebuilding(config::setDetailsPanelEnabled));
             case DETAILS_POSITION -> choiceControl(width, key, "tooltip.locatorhud.details_position",
                 settings.detailsCorner(), LocatorHudConfigScreen::cornerValue, List.of(HudCorner.values()),
                 value -> config.setDetailsPanelPlacement(value, PanelGeometry.Offset.ZERO));
@@ -555,7 +636,7 @@ public final class LocatorHudConfigScreen extends Screen {
         Checkbox checkbox = Checkbox.builder(label, this.font)
             .maxWidth(width)
             .selected(this.settings.biomeThemeOverrideEnabled())
-            .onValueChange((button, enabled) -> this.config.setBiomeThemeOverrideEnabled(enabled))
+            .onValueChange((button, enabled) -> edit(this.config::setBiomeThemeOverrideEnabled, enabled))
             .build();
         checkbox.setTooltip(Tooltip.create(
             Component.translatable(compact ? "tooltip.locatorhud.biome_theme_override"
@@ -564,6 +645,39 @@ public final class LocatorHudConfigScreen extends Screen {
         ));
         checkbox.setTooltipDelay(TOOLTIP_DELAY);
         return checkbox;
+    }
+
+    private <T> Consumer<T> rebuilding(Consumer<T> change) {
+        return value -> {
+            change.accept(value);
+            rebuildWidgets();
+        };
+    }
+
+    private <T> void edit(Consumer<T> change, T value) {
+        change.accept(value);
+        finishEdit();
+    }
+
+    private void finishEdit() {
+        if (this.edits.record(this.config.snapshot())) {
+            refreshHistoryButtons();
+            if (this.copyExample != null) {
+                Component preview = copyPreview();
+                if (!preview.equals(this.copyExample.getMessage())) {
+                    this.copyExample.setMessage(preview);
+                    this.screenLayout.arrangeElements();
+                }
+            }
+            if (this.tabs != null) {
+                this.tabs.refreshChangedFilter();
+            }
+        }
+    }
+
+    private void refreshHistoryButtons() {
+        this.undo.active = this.edits.canUndo();
+        this.revert.active = this.edits.canRevert();
     }
 
     private <T> Consumer<T> refreshing(Consumer<T> change) {
@@ -593,9 +707,19 @@ public final class LocatorHudConfigScreen extends Screen {
     }
 
     private LinearLayout buildFooter(LocatorHudConfig config) {
-        int availableWidth = Math.max(2, this.width - ConfigScreenLayout.OUTER_MARGIN - FOOTER_GAP);
-        int buttonWidth = Math.max(1, Math.min(FOOTER_BUTTON_WIDTH, availableWidth / 2));
+        int availableWidth = this.width - ConfigScreenLayout.OUTER_MARGIN - FOOTER_GAP * 3;
+        int buttonWidth = Math.max(1, Math.min(FOOTER_BUTTON_WIDTH, availableWidth / 4));
         LinearLayout footer = LinearLayout.horizontal().spacing(FOOTER_GAP);
+        this.undo = footer.addChild(action(buttonWidth, "button.locatorhud.undo", "tooltip.locatorhud.undo", () -> {
+            config.restoreHud(this.edits.undo());
+            rebuildWidgets();
+        }));
+        this.revert = footer.addChild(action(buttonWidth, "button.locatorhud.revert",
+            "tooltip.locatorhud.revert", () -> {
+                config.restoreHud(this.edits.revert());
+                rebuildWidgets();
+            }));
+        refreshHistoryButtons();
         footer.addChild(withTooltip(
             Button.builder(Component.translatable("controls.reset"), button -> showConfirmation(
                 "confirm.locatorhud.reset.title",
@@ -676,14 +800,14 @@ public final class LocatorHudConfigScreen extends Screen {
         if (this.tabs != null) {
             return withTooltip(Checkbox.builder(optionName(optionKey), this.font)
                 .maxWidth(width).selected(initialValue)
-                .onValueChange((checkbox, value) -> onValueChanged.accept(value))
+                .onValueChange((checkbox, value) -> edit(onValueChanged, value))
                 .build(), tooltipKey);
         }
         return cycleButton(
             tooltipBuilder(onOffBuilder(initialValue), tooltipKey),
             width,
             optionKey,
-            (button, value) -> onValueChanged.accept(value)
+            (button, value) -> edit(onValueChanged, value)
         );
     }
 
@@ -703,7 +827,7 @@ public final class LocatorHudConfigScreen extends Screen {
             ),
             width,
             optionKey,
-            (button, value) -> onValueChanged.accept(value)
+            (button, value) -> edit(onValueChanged, value)
         );
     }
 
@@ -749,7 +873,10 @@ public final class LocatorHudConfigScreen extends Screen {
             initialValue,
             valueFormatter,
             onValueChanged,
-            this.config::flushPendingSettingsSave
+            () -> {
+                finishEdit();
+                this.config.flushPendingSettingsSave();
+            }
         ), tooltipKey);
     }
 
@@ -762,17 +889,6 @@ public final class LocatorHudConfigScreen extends Screen {
     private void refreshControlStates() {
         if (this.config == null) {
             return;
-        }
-        if (this.precisionButton != null) {
-            boolean active = this.settings.coordinateDisplay().showsDecimal()
-                || this.settings.coordinateLensEnabled();
-            this.precisionButton.active = active;
-            refreshDependentTooltip(
-                this.precisionButton,
-                active,
-                "tooltip.locatorhud.decimal_precision",
-                "tooltip.locatorhud.decimal_precision_disabled"
-            );
         }
         if (this.anglePrecisionButton != null) {
             boolean active = this.settings.viewAnglesEnabled();
@@ -988,6 +1104,7 @@ public final class LocatorHudConfigScreen extends Screen {
             if (this.canChangeValue && (event.isLeft() || event.isRight())) {
                 T next = this.options.step(this.selected, event.isLeft() ? -1 : 1);
                 setValue(this.options.position(next));
+                this.onInteractionComplete.run();
                 return true;
             }
             return super.keyPressed(event);

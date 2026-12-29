@@ -7,6 +7,16 @@ import org.junit.jupiter.api.Test;
 
 final class CoordinateCopyFormatterTest {
     @Test
+    void examplesUseTheSameRoundingAndTemplatesAsTheClipboard() {
+        assertEquals("X 123 Y 64 Z -789 / Overworld",
+            CoordinateCopyFormatter.example(CoordinateCopyFormat.PLAIN, CoordinatePrecision.NONE));
+        assertEquals("/minecraft:teleport @s 123.5 64.0 -789.1",
+            CoordinateCopyFormatter.example(CoordinateCopyFormat.VANILLA_TELEPORT, CoordinatePrecision.ONE_DECIMAL));
+        assertEquals("/cmi tppos -p:Alex 123.45 64.00 -789.12 overworld",
+            CoordinateCopyFormatter.example(CoordinateCopyFormat.CMI_TPPOS, CoordinatePrecision.TWO_DECIMALS));
+    }
+
+    @Test
     void formatsPlainCoordinatesWithTheVisibleWorldName() {
         assertEquals(
             "X 12.3 Y 64.0 Z -8.6 / General Survival",

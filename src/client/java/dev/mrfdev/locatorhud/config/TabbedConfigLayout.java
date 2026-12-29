@@ -6,19 +6,25 @@ import dev.mrfdev.locatorhud.ConfigOption.Tab;
 import dev.mrfdev.locatorhud.ConfigScreenLayout;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractScrollArea;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.ScrollableLayout;
 import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.layouts.GridLayout;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
+import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.narration.GroupNarration;
 import net.minecraft.network.chat.Component;
@@ -28,8 +34,12 @@ final class TabbedConfigLayout {
     private static final int GAP = 4;
     private static final int TAB_GAP = 2;
     private static final int ACCENT = 0xFFFFD166;
-    private final Map<ConfigOption, AbstractWidget> controls = new EnumMap<>(ConfigOption.class);
+    private final Map<ConfigOption, LayoutElement> controls = new EnumMap<>(ConfigOption.class);
     private final LocatorHudConfig config;
+    private final LocatorHudSettings defaults = LocatorHudSettings.defaults();
+    private BiConsumer<LinearLayout, Set<Group>> addHints;
+    private Button changed;
+    private boolean changedOnly;
     private String query = "";
     private EditBox search;
     private Button clear;
@@ -53,15 +63,15 @@ final class TabbedConfigLayout {
         HeaderAndFooterLayout layout,
         ConfigScreenLayout.Plan plan,
         Button clearButton,
-        Function<ConfigOption, AbstractWidget> createControl
+        Function<ConfigOption, LayoutElement> createControl,
+        BiConsumer<LinearLayout, Set<Group>> hints
     ) {
+        this.addHints = hints;
         this.plan = plan;
         this.font = minecraft.font;
         this.clear = clearButton;
         for (ConfigOption option : ConfigOption.values()) {
-            AbstractWidget widget = createControl.apply(option);
-            widget.setWidth(plan.buttonWidth());
-            this.controls.put(option, widget);
+            this.controls.put(option, createControl.apply(option));
         }
 
         int width = Math.min(layout.getWidth() - ConfigScreenLayout.OUTER_MARGIN,
@@ -92,7 +102,9 @@ final class TabbedConfigLayout {
     private LinearLayout searchRow(int width) {
         LinearLayout row = LinearLayout.horizontal().spacing(GAP);
         Component hint = Component.translatable("screen.locatorhud.search_hint");
-        this.search = row.addChild(new EditBox(this.font, width - GAP - this.clear.getWidth(), HEIGHT, hint));
+        int filterWidth = Math.min(84, Math.max(56, width / 4));
+        int searchWidth = Math.max(1, width - GAP * 2 - this.clear.getWidth() - filterWidth);
+        this.search = row.addChild(new EditBox(this.font, searchWidth, HEIGHT, hint));
         this.search.setMaxLength(80);
         this.search.setValue(this.query);
         this.search.setResponder(text -> {
@@ -101,6 +113,12 @@ final class TabbedConfigLayout {
                 refreshResults();
             }
         });
+        this.changed = row.addChild(Button.builder(Component.empty(), button -> {
+            this.changedOnly = !this.changedOnly;
+            refreshResults();
+        }).size(filterWidth, HEIGHT).build());
+        this.changed.setTooltip(Tooltip.create(
+            Component.translatable("tooltip.locatorhud.changed")));
         row.addChild(this.clear);
         return row;
     }
@@ -118,6 +136,15 @@ final class TabbedConfigLayout {
 
     private void select(Tab tab) {
         this.config.setConfigTab(tab);
+        clearFilters();
+    }
+
+    boolean filtering() {
+        return !this.query.isEmpty() || this.changedOnly;
+    }
+
+    void clearFilters() {
+        this.changedOnly = false;
         if (this.query.isEmpty()) {
             refreshResults();
         } else {
@@ -125,32 +152,58 @@ final class TabbedConfigLayout {
         }
     }
 
+    void refreshChangedFilter() {
+        if (this.changedOnly) {
+            double scroll = this.scrolling.getScrollAmount();
+            refreshResults();
+            this.scrolling.setScrollAmount(scroll);
+        }
+    }
+
     // Only reflow the scrollable body. The text field keeps its caret, selection and focus.
     private void refreshResults() {
-        Map<Group, List<ConfigOption>> visible = ConfigOption.visible(this.config.settingsView().configTab(), this.query,
-            key -> Component.translatable(key).getString());
-        this.clear.active = !this.query.isEmpty();
+        LocatorHudSettingsView settings = this.config.settingsView();
+        Map<Group, List<ConfigOption>> visible = ConfigOption.visible(settings.configTab(), this.query,
+            key -> Component.translatable(key).getString(), settings, this.changedOnly ? this.defaults : null);
+        this.clear.active = filtering();
+        this.changed.setMessage(Component.translatable(this.changedOnly
+            ? "button.locatorhud.changed_only" : "button.locatorhud.changed").withColor(
+                this.changedOnly ? ACCENT : 0xFFFFFF));
         this.search.setSuggestion(this.query.isEmpty() ? "  " + this.search.getMessage().getString() : null);
         int matches = visible.values().stream().mapToInt(List::size).sum();
         int right = this.count.getRight();
-        this.count.setMessage(Component.translatable(this.query.isBlank()
+        this.count.setMessage(Component.translatable(!filtering()
             ? "screen.locatorhud.setting_count" : "screen.locatorhud.result_count", matches).withColor(0xB8DCE5));
         this.count.setX(right - this.count.getWidth());
         this.scrolling.removeChildren();
-        if (visible.isEmpty()) {
-            this.results.addChild(new StringWidget(this.plan.contentWidth(), 32,
-                Component.translatable("screen.locatorhud.no_results"), this.font));
+        if (this.query.strip().equalsIgnoreCase("reset")) {
+            addTip(Component.translatable("screen.locatorhud.reset_hint"));
+        } else if (visible.isEmpty()) {
+            addTip(Component.translatable(this.changedOnly
+                ? "screen.locatorhud.no_changes" : "screen.locatorhud.no_results"));
         } else {
+            String term = this.query.strip().toLowerCase(Locale.ROOT);
+            if (term.contains("shortcut") || term.contains("keybind")) {
+                addTip(Component.translatable("screen.locatorhud.keybind_hint",
+                    KeyMapping.get("key.locatorhud.toggle").getTranslatedKeyMessage(),
+                    KeyMapping.get("key.locatorhud.copy_coordinates").getTranslatedKeyMessage(),
+                    KeyMapping.get("key.locatorhud.open_settings").getTranslatedKeyMessage()));
+            }
+            this.addHints.accept(this.results, visible.keySet());
             visible.forEach(this::addGroup);
         }
         this.scrolling.arrangeElements();
         this.scrolling.setScrollAmount(0);
     }
 
+    private void addTip(Component tip) {
+        this.results.addChild(new MultiLineTextWidget(tip, this.font).setMaxWidth(this.plan.contentWidth()));
+    }
+
     private void addGroup(Group group, List<ConfigOption> options) {
         LinearLayout section = this.results.addChild(LinearLayout.vertical().spacing(3));
         Component label = Component.translatable(group.labelKey());
-        if (!this.query.isBlank()) {
+        if (filtering()) {
             label = Component.translatable("section.locatorhud.search_group",
                 Component.translatable(group.tab().labelKey()), label);
         }
@@ -175,7 +228,7 @@ final class TabbedConfigLayout {
 
         @Override
         protected void extractContents(GuiGraphicsExtractor graphics) {
-            boolean current = this.tab == config.settingsView().configTab() && query.isBlank();
+            boolean current = this.tab == config.settingsView().configTab() && !filtering();
             int background = isHighlighted() ? 0xE6425166 : current ? 0xE6344153 : 0xC018212D;
             graphics.fill(getX(), getY(), getRight(), getBottom(), background);
             if (current) {

@@ -1,5 +1,7 @@
 # Roadmap
 
+See the [project TODO list](TODO.md) for the 1.59.0 usability work and follow-up ideas.
+
 The current public release is 1.58.0 — Snapshot Public Beta 6 for Minecraft 26.4.1. This prerelease is open for broader player testing.
 
 The 1.57.0 development build for 26.3 is preserved at `snapshot-26.3-1.57.0`.

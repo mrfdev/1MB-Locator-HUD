@@ -11,6 +11,7 @@ import dev.mrfdev.locatorhud.config.LocatorHudConfigScreen;
 import dev.mrfdev.locatorhud.config.LocatorHudConfigStore;
 import dev.mrfdev.locatorhud.config.LocatorHudPanelPlacementScreen;
 import dev.mrfdev.locatorhud.config.LocatorHudPreset;
+import dev.mrfdev.locatorhud.config.LocatorHudSettings;
 import dev.mrfdev.locatorhud.config.LocatorHudSettingsView;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -152,7 +153,7 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                 if (wideLayout) {
                     require(
                         findBooleanButton(screen, "option.locatorhud.enabled").getX()
-                            < findPresetButton(screen).getX(),
+                            < findPresetButton(screen, LocatorHudPreset.MINIMAL).getX(),
                         "Section-columns layout did not split General and Setup"
                     );
                 }
@@ -239,19 +240,9 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                     "Repaired main width bounds were not reflected by both controls"
                 );
 
-                CycleButton<LocatorHudPreset> presetButton = findPresetButton(screen);
-                presetButton.mouseScrolled(0.0, 0.0, 0.0, -1.0);
-                presetButton.mouseScrolled(0.0, 0.0, 0.0, -1.0);
-                require(
-                    presetButton.getValue() == LocatorHudPreset.BUILDER,
-                    "Two forward preset choices did not select Builder"
-                );
-                findButton(screen, "button.locatorhud.apply_preset").onPress(null);
-
-                require(
-                    findPresetButton(screen).getValue() == LocatorHudPreset.BUILDER,
-                    "Applying Builder reset the preset selector instead of preserving Builder"
-                );
+                findPresetButton(screen, LocatorHudPreset.BUILDER).onPress(null);
+                require(settings.coordinateDisplay() == CoordinateDisplayMode.BOTH && settings.targetBlockEnabled(),
+                    "Apply Builder did not enable both coordinate rows and block targeting");
                 require(
                     findOnlyCheckbox(screen).selected(),
                     "Applying a preset unexpectedly disabled biome-aware colors"
@@ -268,7 +259,23 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
                     client.gui.screen() instanceof LocatorHudPanelPlacementScreen,
                     "Place panels did not open the direct placement editor"
                 );
-                ((LocatorHudPanelPlacementScreen) client.gui.screen()).onClose();
+                LocatorHudPanelPlacementScreen placement = (LocatorHudPanelPlacementScreen) client.gui.screen();
+                placement.clearFocus();
+                placement.keyPressed(new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0, false));
+                require(placement.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, InputConstants.KEYCODE_RIGHT, 0, false)),
+                    "Tab did not select the Main panel");
+                placement.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, InputConstants.KEYCODE_DOWN, InputConstants.MOD_SHIFT, false));
+                require(settings.mainPanelOffset().equals(new PanelGeometry.Offset(1, 5)),
+                    "Arrow and Shift+arrow did not move by 1 px and 5 px");
+                placement.keyPressed(new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0, false));
+                placement.keyPressed(new KeyEvent(InputConstants.KEY_LEFT, InputConstants.KEYCODE_LEFT, 0, false));
+                require(settings.detailsPanelOffset().equals(new PanelGeometry.Offset(-1, 0)),
+                    "Tab did not select Details");
+                placement.onClose();
+                findButton(screen, "button.locatorhud.undo").onPress(null);
+                require(settings.mainPanelOffset().equals(PanelGeometry.Offset.ZERO)
+                    && settings.detailsPanelOffset().equals(PanelGeometry.Offset.ZERO),
+                    "Undo did not reverse the placement visit");
                 require(
                     client.gui.screen() == screen,
                     "Closing the placement editor did not return to configuration"
@@ -285,9 +292,9 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
         Screen parent = context.computeOnClient(client -> client.gui.screen());
         LocatorHudConfigScreen screen = context.computeOnClient(client -> {
             LocatorHudConfig config = LocatorHudClient.instance().config();
-            // Repeat runs can start with the Grouped layout used by the UI soak.
+            // Repeat runs can start with a previous test's saved settings.
             if (config.loadStatus() != LocatorHudConfigStore.LoadStatus.MISSING) {
-                config.setConfigLayout(ConfigScreenLayout.Style.TABBED);
+                config.applySettings(LocatorHudSettings.defaults());
             }
             LocatorHudConfigScreen settings = new LocatorHudConfigScreen(parent);
             client.gui.setScreen(settings);
@@ -296,7 +303,7 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
             return settings;
         });
         try {
-            for (String tab : List.of("panels", "location")) {
+            for (String tab : List.of("setup", "panels", "location")) {
                 context.runOnClient(client -> findButton(screen, "tab.locatorhud." + tab).onPress(null));
                 context.waitTicks(2);
                 context.takeScreenshot("settings-" + tab);
@@ -304,10 +311,66 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
             context.runOnClient(client -> findSearchBox(screen).setValue("box"));
             context.waitTicks(2);
             context.takeScreenshot("settings-search");
+            context.runOnClient(client -> verifyEdits(screen, LocatorHudClient.instance().config()));
+            context.waitTicks(2);
+            context.takeScreenshot("settings-copy");
         } finally {
             context.runOnClient(client -> screen.onClose());
         }
         verifyStoredNavigation(ConfigScreenLayout.Style.TABBED);
+    }
+
+    private static void verifyEdits(LocatorHudConfigScreen screen, LocatorHudConfig config) {
+        LocatorHudSettingsView settings = config.settingsView();
+        require(!findButton(screen, "button.locatorhud.undo").active, "Navigation created an undo step");
+        findSearchBox(screen).setValue("privacy");
+        String minimal = Component.translatable("button.locatorhud.apply_preset",
+            Component.translatable(LocatorHudPreset.MINIMAL.translationKey())).getString();
+        require(descendants(screen).stream().noneMatch(child -> child instanceof Button button
+            && button.getMessage().getString().equals(minimal)), "Ambiguous Privacy results");
+        click(screen, findPresetButton(screen, LocatorHudPreset.PRIVACY));
+        require(settings.coordinateDisplay() == CoordinateDisplayMode.HIDDEN, "Privacy showed coordinates");
+        findSearchBox(screen).setValue("copy precision");
+        CycleButton<?> precision = descendants(screen).stream()
+            .filter(child -> child instanceof CycleButton<?> button && button.getValue() instanceof CoordinatePrecision)
+            .map(child -> (CycleButton<?>) child).findFirst().orElseThrow();
+        require(precision.active, "Hidden XYZ prevented editing copy precision");
+        cycleForward(precision, 1);
+        require(settings.precision() == CoordinatePrecision.ONE_DECIMAL, "Copy precision did not update");
+        click(screen, findButton(screen, "button.locatorhud.undo"));
+        require(settings.precision() == CoordinatePrecision.NONE
+            && settings.coordinateDisplay() == CoordinateDisplayMode.HIDDEN, "Undo reverted more than one edit");
+        click(screen, findButton(screen, "button.locatorhud.revert"));
+        require(settings.coordinateDisplay() == CoordinateDisplayMode.DECIMAL_ONLY
+            && settings.precision() == CoordinatePrecision.ONE_DECIMAL, "Revert lost the opening setup");
+        require(findSearchBox(screen).getValue().equals("copy precision"), "Revert lost search");
+        findSearchBox(screen).setValue("minimal");
+        click(screen, findPresetButton(screen, LocatorHudPreset.MINIMAL));
+        findSearchBox(screen).setValue("biome");
+        click(screen, findButton(screen, "button.locatorhud.enable_details"));
+        require(settings.detailsPanelEnabled(), "Details hint did not enable the panel");
+        click(screen, findButton(screen, "button.locatorhud.clear_search"));
+        click(screen, findButton(screen, "button.locatorhud.changed"));
+        findCoordinatePrecision(screen);
+        require(descendants(screen).stream().noneMatch(child -> child instanceof CycleButton<?> button
+            && button.getValue() instanceof CoordinateDisplayMode), "Changed included an unchanged coordinate mode");
+        click(screen, findButton(screen, "button.locatorhud.revert"));
+        require(descendants(screen).stream().noneMatch(child -> child instanceof CycleButton<?> button
+            && button.getValue() instanceof CoordinatePrecision), "Revert left stale changed settings");
+        click(screen, findButton(screen, "button.locatorhud.clear_search"));
+        findSearchBox(screen).setValue("copy");
+        CycleButton<?> format = descendants(screen).stream()
+            .filter(child -> child instanceof CycleButton<?> button && button.getValue() instanceof CoordinateCopyFormat)
+            .map(child -> (CycleButton<?>) child).findFirst().orElseThrow();
+        cycleForward(format, 2);
+        String example = CoordinateCopyFormatter.example(settings.coordinateCopyFormat(), settings.precision());
+        require(descendants(screen).stream().anyMatch(child -> child instanceof AbstractWidget widget
+            && widget.getMessage().getString().contains(example)), "Copy example did not follow format");
+    }
+
+    private static void findCoordinatePrecision(Screen screen) {
+        require(descendants(screen).stream().anyMatch(child -> child instanceof CycleButton<?> button
+            && button.getValue() instanceof CoordinatePrecision), "Changed did not show precision");
     }
 
     private static void verifyStoredNavigation(ConfigScreenLayout.Style layout) {
@@ -478,14 +541,12 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
             soakMessage(iteration, "accessibility did not turn off")
         );
 
-        CycleButton<LocatorHudPreset> presetButton = findPresetButton(screen);
-        cycleForward(presetButton, iteration % (LocatorHudPreset.values().length - 1) + 1);
-        LocatorHudPreset selectedPreset = presetButton.getValue();
-        findButton(screen, "button.locatorhud.apply_preset").onPress(null);
-        require(
-            findPresetButton(screen).getValue() == selectedPreset,
-            soakMessage(iteration, "preset selection changed during rebuild")
-        );
+        LocatorHudPreset preset = LocatorHudPreset.values()[iteration % LocatorHudPreset.values().length];
+        LocatorHudSettings expected = preset.applyTo(config.snapshot());
+        findPresetButton(screen, preset).onPress(null);
+        for (ConfigOption option : ConfigOption.values()) {
+            require(!option.differs(expected, settings), soakMessage(iteration, "wrong preset option " + option));
+        }
 
         findButton(screen, "button.locatorhud.edit_panel_placement").onPress(null);
         require(
@@ -565,15 +626,8 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
         return checkboxes.getFirst();
     }
 
-    @SuppressWarnings("unchecked")
-    private static CycleButton<LocatorHudPreset> findPresetButton(Screen screen) {
-        for (GuiEventListener child : descendants(screen)) {
-            if (child instanceof CycleButton<?> cycleButton
-                && cycleButton.getValue() instanceof LocatorHudPreset) {
-                return (CycleButton<LocatorHudPreset>) cycleButton;
-            }
-        }
-        throw new AssertionError("Preset selector was unavailable");
+    private static Button findPresetButton(Screen screen, LocatorHudPreset preset) {
+        return findButton(screen, "button.locatorhud.apply_preset", Component.translatable(preset.translationKey()));
     }
 
     @SuppressWarnings("unchecked")
@@ -652,8 +706,8 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
         }
     }
 
-    private static Button findButton(Screen screen, String translationKey) {
-        String label = Component.translatable(translationKey).getString();
+    private static Button findButton(Screen screen, String translationKey, Object... args) {
+        String label = Component.translatable(translationKey, args).getString();
         for (GuiEventListener child : descendants(screen)) {
             if (child instanceof Button button && button.getMessage().getString().equals(label)) {
                 return button;
@@ -720,6 +774,8 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
         }
         for (LocatorHudPreset value : LocatorHudPreset.values()) {
             requireTranslated(value.translationKey());
+            requireTranslated(value.descriptionKey());
+            requireTranslated(value.exampleKey());
         }
         for (ConfigScreenLayout.Style value : ConfigScreenLayout.Style.values()) {
             requireTranslated(value.translationKey());
@@ -735,7 +791,7 @@ public final class LocatorHudClientSmokeTest implements FabricClientGameTest {
         );
     }
 
-    private static List<GuiEventListener> descendants(ContainerEventHandler container) {
+    static List<GuiEventListener> descendants(ContainerEventHandler container) {
         List<GuiEventListener> descendants = new ArrayList<>();
         collectDescendants(container, descendants);
         return List.copyOf(descendants);

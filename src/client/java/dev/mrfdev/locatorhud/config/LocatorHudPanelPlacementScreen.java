@@ -11,12 +11,15 @@ import dev.mrfdev.locatorhud.PanelGeometry.PanelSize;
 import dev.mrfdev.locatorhud.PanelGeometry.Placement;
 import dev.mrfdev.locatorhud.PanelPlacementPolicy;
 import java.time.Duration;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Objects;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -40,6 +43,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
     private final LocatorHudConfig config;
     private final LocatorHudSettingsView settings;
     private final HudPanelPlacements panelPlacements;
+    private final Map<DragTarget, Button> handles = new EnumMap<>(DragTarget.class);
     private DragTarget dragging;
     private Placement dragPreview;
     private FpsPanelLayout dragGroup;
@@ -60,6 +64,14 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
 
     @Override
     protected void init() {
+        this.handles.clear();
+        for (DragTarget target : DragTarget.values()) {
+            if (target != DragTarget.FPS || this.settings.fpsDisplay() == FpsDisplay.SEPARATE_PANEL) {
+                Button handle = addWidget(new PanelHandle(target));
+                handle.setTabOrderGroup(target.ordinal() - DragTarget.values().length);
+                this.handles.put(target, handle);
+            }
+        }
         int availableWidth = Math.max(2, this.width - FOOTER_MARGIN * 2 - BUTTON_GAP);
         int buttonWidth = Math.max(1, Math.min(BUTTON_WIDTH, availableWidth / 2));
         int totalWidth = buttonWidth * 2 + BUTTON_GAP;
@@ -115,6 +127,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
         }
 
         this.dragging = selected.target();
+        setFocused(this.handles.get(this.dragging));
         this.dragPreview = selected.placement();
         this.dragGroup = null;
         if (this.dragging == DragTarget.DETAILS && frames.fps() != null
@@ -156,13 +169,85 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
             (int) Math.round(event.x() - this.grabOffsetX),
             (int) Math.round(event.y() - this.grabOffsetY)
         );
-        switch (this.dragging) {
+        move(this.dragging, result);
+        this.dragPreview = result.placement();
+        return true;
+    }
+
+    private void move(DragTarget target, PanelPlacementPolicy.Result result) {
+        switch (target) {
             case MAIN -> this.config.setMainPanelPlacement(result.corner(), result.offset());
             case DETAILS -> this.config.setDetailsPanelPlacement(result.corner(), result.offset());
             case FPS -> this.config.setFpsPanelPlacement(result.corner(), result.offset());
         }
-        this.dragPreview = result.placement();
-        return true;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (this.dragging == null && getFocused() instanceof PanelHandle handle) {
+            int dx = event.isLeft() ? -1 : event.isRight() ? 1 : 0;
+            int dy = event.isUp() ? -1 : event.isDown() ? 1 : 0;
+            if (dx != 0 || dy != 0) {
+                int step = event.hasShiftDown() ? 5 : 1;
+                nudge(handle.target, dx * step, dy * step);
+                return true;
+            }
+        }
+        return super.keyPressed(event);
+    }
+
+    private void nudge(DragTarget target, int dx, int dy) {
+        PanelFrames frames = frames();
+        Placement current = switch (target) {
+            case MAIN -> frames.main().placement();
+            case DETAILS -> frames.details().placement();
+            case FPS -> frames.fps().placement();
+        };
+        HudCorner corner = corner(target);
+        boolean docked = frames.fps() != null && !this.settings.fpsPanelDetached();
+        if (target == DragTarget.DETAILS && docked) {
+            Placement fps = frames.fps().placement();
+            PanelSize size = FpsPanelLayout.arrange(
+                screen(), layout(target), guiSize(fps), guiSize(current)
+            ).groupSize();
+            current = new Placement(Math.min(fps.x(), current.x()), Math.min(fps.y(), current.y()),
+                size.scaledWidth(), size.scaledHeight());
+        }
+        boolean stacked = target == DragTarget.DETAILS && corner == this.settings.corner()
+            && this.settings.detailsPanelOffset().equals(Offset.ZERO);
+        if (!stacked && !(target == DragTarget.FPS && docked)) {
+            // Held keys can arrive faster than rendered frames.
+            current = PanelGeometry.place(screen(), corner, layout(target), guiSize(current), offset(target));
+        }
+        PanelPlacementPolicy.Result result = PanelPlacementPolicy.nudge(screen(), layout(target), corner,
+            current, dx, dy);
+        if (!result.placement().equals(current)) {
+            move(target, result);
+        }
+    }
+
+    private HudCorner corner(DragTarget target) {
+        return switch (target) {
+            case MAIN -> this.settings.corner();
+            case DETAILS -> this.settings.detailsCorner();
+            case FPS -> this.settings.fpsPanelDetached() ? this.settings.fpsCorner() : this.settings.detailsCorner();
+        };
+    }
+
+    private Offset offset(DragTarget target) {
+        return switch (target) {
+            case MAIN -> this.settings.mainPanelOffset();
+            case DETAILS -> this.settings.detailsPanelOffset();
+            case FPS -> this.settings.fpsPanelDetached() ? this.settings.fpsPanelOffset()
+                : this.settings.detailsPanelOffset();
+        };
+    }
+
+    private Component handleLabel(DragTarget target) {
+        Offset offset = offset(target);
+        return Component.translatable("screen.locatorhud.panel_placement.offset",
+            Component.translatable(target.labelKey()), Component.translatable(corner(target).translationKey()),
+            offset.x(), offset.y());
     }
 
     @Override
@@ -314,7 +399,10 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
 
     private void drawFrame(GuiGraphicsExtractor graphics, PanelFrame frame, int color) {
         Placement placement = frame.placement();
-        int outlineColor = this.dragging == frame.target() ? SELECTED_COLOR : color;
+        Button handle = this.handles.get(frame.target());
+        handle.setRectangle(placement.width(), placement.height(), placement.x(), placement.y());
+        boolean selected = this.dragging == frame.target() || handle.isFocused();
+        int outlineColor = selected ? SELECTED_COLOR : color;
         graphics.outline(
             placement.x() - 2,
             placement.y() - 2,
@@ -322,7 +410,7 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
             placement.height() + 4,
             outlineColor
         );
-        Component label = Component.translatable(frame.target().labelKey());
+        Component label = selected ? handleLabel(frame.target()) : Component.translatable(frame.target().labelKey());
         int labelWidth = this.font.width(label) + 8;
         int labelX = Math.max(0, Math.min(placement.x(), this.width - labelWidth));
         int preferredY = placement.y() >= this.font.lineHeight + 6
@@ -341,11 +429,32 @@ public final class LocatorHudPanelPlacementScreen extends Screen {
 
     private void drawInstructions(GuiGraphicsExtractor graphics) {
         Component instructions = Component.translatable("screen.locatorhud.panel_placement.help");
-        int textWidth = this.font.width(instructions);
-        int boxWidth = Math.min(this.width, textWidth + 12);
-        int x = Math.max(0, (this.width - boxWidth) / 2);
-        graphics.fill(x, 2, x + boxWidth, this.font.lineHeight + 8, INSTRUCTION_BACKGROUND);
-        graphics.centeredText(this.font, instructions, this.width / 2, 6, 0xFFFFFFFF);
+        int y = this.height / 2 - this.font.lineHeight;
+        for (var line : this.font.split(instructions, Math.max(1, this.width - 12))) {
+            int half = this.font.width(line) / 2 + 5;
+            graphics.fill(this.width / 2 - half, y - 2, this.width / 2 + half, y + this.font.lineHeight + 2,
+                INSTRUCTION_BACKGROUND);
+            graphics.centeredText(this.font, line, this.width / 2, y, 0xFFFFFFFF);
+            y += this.font.lineHeight + 3;
+        }
+    }
+
+    /** The frame is drawn over the live HUD. Minecraft handles focus order and narration. */
+    private final class PanelHandle extends Button.Plain {
+        private final DragTarget target;
+
+        PanelHandle(DragTarget target) {
+            super(0, 0, 1, 1, Component.translatable(target.labelKey()), button -> {},
+                message -> handleLabel(target).copy().append(" ")
+                    .append(Component.translatable("screen.locatorhud.panel_placement.help")));
+            this.target = target;
+        }
+
+        @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            // Use the editor's existing hit priority for overlapping frames.
+            return false;
+        }
     }
 
     private static <T extends AbstractWidget> T withTooltip(T widget, String translationKey) {

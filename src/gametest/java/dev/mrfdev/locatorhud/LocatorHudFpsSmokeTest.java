@@ -12,6 +12,8 @@ import dev.mrfdev.locatorhud.config.LocatorHudPanelPlacementScreen;
 import dev.mrfdev.locatorhud.config.LocatorHudSettings;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 
@@ -73,6 +75,14 @@ public final class LocatorHudFpsSmokeTest implements FabricClientGameTest {
                     "Dragging FPS changed the details placement setting");
                 config.resetPanelPlacements();
                 require(!config.settingsView().fpsPanelDetached(), "Reset positions did not redock FPS");
+                editor.clearFocus();
+                for (int step = 0; step < 3; step++) {
+                    editor.keyPressed(new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0, false));
+                }
+                require(editor.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, InputConstants.KEYCODE_DOWN, 0, false)),
+                    "Tab could not reach FPS");
+                require(config.settingsView().fpsPanelDetached(), "Keyboard movement did not detach FPS");
+                config.resetPanelPlacements();
                 client.gui.setScreen(null);
                 config.setMainPanelEnabled(false);
                 config.setDetailsPanelEnabled(false);
@@ -89,6 +99,40 @@ public final class LocatorHudFpsSmokeTest implements FabricClientGameTest {
                 LocatorHudClient.instance().panelPlacements().snapshot().fps() == null,
                 "Off did not hide the FPS panel"
             ));
+            context.runOnClient(client -> {
+                config.applySettings(LocatorHudSettings.defaults());
+                config.setCoordinateDisplay(CoordinateDisplayMode.BOTH);
+                config.setPrecision(CoordinatePrecision.TWO_DECIMALS);
+                config.setMainPanelMaximumWidth(PanelWidth.PX_120);
+                config.setCoordinateLensEnabled(true);
+            });
+            context.waitTicks(4);
+            context.takeScreenshot("coordinates-wrapped");
+            context.runOnClient(client -> {
+                Placement main = LocatorHudClient.instance().panelPlacements().snapshot().main();
+                require(main != null && main.width() <= 120, "Coordinates exceeded the configured panel");
+                require(main.height() > HudLayout.forPanel(true).panelHeight(client.font.lineHeight, 4),
+                    "Narrow coordinates did not wrap");
+                config.setConfigTab(ConfigOption.Tab.LOCATION);
+                LocatorHudConfigScreen settings = new LocatorHudConfigScreen(null);
+                client.gui.setScreen(settings);
+                // Simulate the vanilla state change only inside the disposable test world.
+                client.player.setReducedDebugInfo(true);
+                settings.tick();
+                String warning = net.minecraft.network.chat.Component.translatable("screen.locatorhud.restricted")
+                    .getString();
+                require(LocatorHudClientSmokeTest.descendants(settings).stream()
+                    .anyMatch(child -> child instanceof AbstractWidget widget &&
+                        widget.getMessage().getString().equals(warning)), "Live restriction did not show a hint");
+                require(LocatorHudClientSmokeTest.descendants(settings).stream()
+                    .noneMatch(child -> child instanceof AbstractWidget widget &&
+                        widget.getMessage().getString().contains("123.45")), "Example remained under reduced debug");
+                require(config.settingsView().coordinateDisplay() == CoordinateDisplayMode.BOTH,
+                    "Server restriction rewrote user choices");
+            });
+            context.waitTicks(2);
+            context.takeScreenshot("settings-restricted");
+            context.runOnClient(client -> client.gui.setScreen(null));
         } finally {
             context.runOnClient(client -> config.applySettings(original));
         }
